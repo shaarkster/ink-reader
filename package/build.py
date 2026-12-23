@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Build the package "Rosetta + Ink" (package/README.md).
+
+Purpose
+    Compiles the small reader and join.cpp for the Newton's processor, checks
+    that the code can run from wherever the package lies, and packs it with a
+    network, a word list and the script app.ns.in.
+Inputs
+    A network (tools/small_model.py) and a word list (tools/small_words.py):
+    neither is in the repository.  clang++ and LLVM's linker, 18 or later;
+    Python 3.9 or later.
+Output
+    The package file (-o, default build/InkJoin<number>.pkg); the same
+    inputs and compiler give the same bytes.
+Invocation
+    python3 package/build.py --network small-model.bin --words small-words.bin
+        [--number N] [--einstein] [--clang PROGRAM] [--linker "PROGRAM ARGUMENT"] [-o OUT.pkg]
+    --einstein leaves out the instructions the Einstein emulator has not.
+    A trial (--test N): puts itself on, tells every word in the log for N half
+    seconds, then removes itself (--end remove), switches itself off (--end
+    off) or stays; --space 0-9 sets Rosetta's letterSpaceCursiveOption.
+"""
+import argparse, os, re, shlex, struct, subprocess, sys, tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+sys.path.insert(0, str(ROOT))
+from newton.objects import pack
+from newton.script import ScriptError, Source
+
+FLAGS = '''-target armebv4-none-eabi -mfloat-abi=soft -ffreestanding -fPIC -fvisibility=hidden -fno-exceptions -fno-rtti
+    -fno-unwind-tables -fno-jump-tables -fwrapv -O2 -Wall -Wextra -ffunction-sections -std=c++17'''.split()
+LAYOUT = '''SECTIONS { . = 0; .text : { *(.text*) *(.rodata*) } .data : { *(.data*) *(.bss*) *(.got*) }
+    /DISCARD/ : { *(.ARM*) *(.comment) *(.note*) } }'''
+ENTRIES = ('Install', 'Remove', 'Seen')
+DATE = 3880828800        # 2026-12-23, in seconds from 1904: fixed, so a build can be repeated
+ENDS = {'remove': 'foreach p in GetPackages() do if StrEqual(p.title, "InkJoin@N@:cmrichmond") then '
+                  'begin Print("join: removing"); SafeRemovePackage(p.id) end',
+        'off': 'app:Turn(nil)', 'stay': ''}
+# long multiplications; halfwords and signed bytes with a register for the offset
+NOT_IN_EINSTEIN = re.compile(r'\b(?:[us]m(?:ull|lal)\w*|(?:ldr|str)\w*(?:sh|sb|h)\s+\w+, \[\w+, -?r).*')
+
+
+def run(*command):
+    """==> what the program wrote; its complaints are shown."""
+    try:
+        return subprocess.run([str(c) for c in command], check=True, timeout=120, stdout=subprocess.PIPE).stdout
+    except FileNotFoundError:
+        sys.exit('build.py: no program %s (--clang, --linker)' % command[0])
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+        sys.exit('build.py: %s' % e)
+
+
+def linked(elf):
+    """The linked file ==> its code, and where each function starts.  Refused
+    if it writes to data of its own, or holds an absolute address."""
+    def at(kind, offset):
+        return struct.unpack_from('>' + kind, elf, offset)
+    headers, = at('I', 32)
+    _, count, names = at('HHH', 46)
+    sections = [at('10I', headers + 40 * i) for i in range(count)]
+
+    def name(table, offset):
+        start = table[4] + offset
+        return elf[start:elf.index(b'\0', start)].decode()
+    by_name = {name(sections[names], s[0]): s for s in sections}
+    if by_name.get('.data', (0,) * 10)[5]:
+        sys.exit('build.py: the code has data it can write to')
+    for s in sections:
+        if s[1] in (4, 9):              # relocations: only those relative to their own place
+            for i in range(0, s[5], s[9]):
+                if at('I', s[4] + i + 4)[0] & 255 not in (3, 28, 29, 40):
+                    sys.exit('build.py: the code holds an absolute address')
+    symbols = by_name['.symtab']
+    places = {}
+    for i in range(0, symbols[5], 16):
+        n, value, _ = at('3I', symbols[4] + i)
+        places[name(sections[symbols[6]], n)] = value
+    text = by_name['.text']
+    return elf[text[4]:text[4] + text[5]], places
+
+
+def machine_code(clang, linker, einstein):
+    """==> the code, and the places of ENTRIES in it."""
+    flags = FLAGS + ['-DFOR_EINSTEIN'] * einstein
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        objects = []
+        for source in (HERE / 'join.cpp', ROOT / 'small' / 'SmallReader.cpp'):
+            objects.append(tmp / (source.stem + '.o'))
+            run(*clang, *flags, '-c', source, '-o', objects[-1])
+            if einstein:
+                bad = NOT_IN_EINSTEIN.findall(run(*clang, *flags, '-S', source, '-o', '-').decode())
+                if bad:
+                    sys.exit('build.py: %s: instructions Einstein has not: %s' % (source.name, bad[:5]))
+        (tmp / 'flat.ld').write_text(LAYOUT)
+        keep = [x for e in ENTRIES[1:] for x in ('-u', e)]
+        run(*linker, '-T', tmp / 'flat.ld', '--emit-relocs', '--gc-sections', '-e', ENTRIES[0], *keep, *objects, '-o', tmp / 'join.elf')
+        code, places = linked((tmp / 'join.elf').read_bytes())
+    return code, {e: places[e] for e in ENTRIES}
+
+
+def script(places, number, test=None, end='stay', space=-1):
+    trial = ''
+    if test is not None:
+        trial = (HERE / 'test.ns.in').read_text(encoding='ascii')
+        for mark, value in (('@TURNS@', str(test)), ('@END@', ENDS[end]), ('@SPACE@', str(space))):
+            trial = trial.replace(mark, value)
+    text = (HERE / 'app.ns.in').read_text(encoding='ascii').replace('@TEST@', trial).replace('@N@', str(number))
+    for name, place in places.items():
+        text = text.replace('@%s@' % name, str(place))
+    return text
+
+
+def package(code, places, network, words, number, **trial):
+    """==> the package's bytes."""
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, data in (('join.bin', code), ('network.bin', network), ('words.bin', words)):
+            (Path(tmp) / name).write_bytes(data)
+        part = Source(script(places, number, **trial), tmp).value('part')
+    return pack(part, 'InkJoin%d:cmrichmond' % number, "The ink reader's contributors", 'Rosetta + Ink', 1, DATE)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--network', required=True, type=Path)
+    ap.add_argument('--words', required=True, type=Path)
+    ap.add_argument('--number', type=int, default=1)
+    ap.add_argument('--einstein', action='store_true')
+    ap.add_argument('--clang', default=os.environ.get('CLANG', 'clang++'))
+    ap.add_argument('--linker', default=os.environ.get('LLD', 'ld.lld'))
+    ap.add_argument('--test', type=int)
+    ap.add_argument('--end', choices=ENDS, default='stay')
+    ap.add_argument('--space', type=int, choices=range(10), default=-1)
+    ap.add_argument('-o', '--output', type=Path)
+    a = ap.parse_args()
+    try:
+        network, words = a.network.read_bytes(), a.words.read_bytes()
+    except OSError as e:
+        sys.exit('build.py: %s' % e)
+    if network[:8] != b'NINK\0\0\0\3' or words[:8] != b'NINW\0\0\0\1':
+        sys.exit('build.py: not a small network and a small word list (tools/small_model.py, tools/small_words.py)')
+    code, places = machine_code(shlex.split(a.clang), shlex.split(a.linker), a.einstein)
+    try:
+        data = package(code, places, network, words, a.number, test=a.test, end=a.end, space=a.space)
+    except ScriptError as e:
+        sys.exit('build.py: app.ns.in: %s' % e)
+    out = a.output or ROOT / 'build' / ('InkJoin%d.pkg' % a.number)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(data)
+    print('build.py: %d bytes of code, %d in all -> %s' % (len(code), len(data), out))
+
+
+if __name__ == '__main__':
+    main()

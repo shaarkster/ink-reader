@@ -1,0 +1,67 @@
+part := {app: '|InkJoin@N@:cmrichmond|, text: "Rosetta + Ink", theForm: ijBase, installScript: ijInstall, removeScript: ijRemove};
+ijCode := binary('nativeModule, "join.bin");
+ijNet := binary('network, "network.bin");
+ijWords := binary('words, "words.bin");
+ijOn := {class: 'BinCFunction, code: ijCode, numArgs: 2, offset: @Install@};
+ijOff := {class: 'BinCFunction, code: ijCode, numArgs: 2, offset: @Remove@};
+ijSeen := {class: 'BinCFunction, code: ijCode, numArgs: 2, offset: @Seen@};
+// Off until the writer switches it on; the choice is kept (inkJoinOn of the user configuration)
+ijInstall := func(partFrame)
+  begin
+    partFrame.ijForm := partFrame.theForm;	// for ijRemove, which has no _proto left
+    AddDelayedCall(func() begin
+      try
+        begin
+          local app := GetRoot().|InkJoin@N@:cmrichmond|;
+          // an older one of these goes
+          foreach p in GetPackages() do
+            if BeginsWith(p.title, "InkJoin") and not StrEqual(p.title, "InkJoin@N@:cmrichmond") then
+              try SafeRemovePackage(p.id) onexception |evt.ex| do Print("join: cannot remove " & p.title);
+          @TEST@
+          if app and GetUserConfig('inkJoinOn) then app:Turn(true);
+        end
+      onexception |evt.ex| do Print("join: error " & CurrentException().name & " " & CurrentException().error);
+    end, nil, 2000);
+  end;
+// Rosetta must not be left calling a package that is gone. The Newton cuts the part's frame off the package before it calls this (RemoveFormPart),
+// but the package itself is let go only afterwards (TPackageEventHandler::RemovePackage), so its code still runs. (Not off a card pulled out.)
+ijRemove := func(partFrame)
+  begin
+    local form := partFrame.ijForm, off;
+    if form then
+      begin
+        off := form.off;
+        partFrame.ijForm := nil;
+        Print("join: package going, off " & (call off with (form.network, form.words)));
+      end;
+  end;
+ijBase := {_proto: @protoApp, appSymbol: '|InkJoin@N@:cmrichmond|, title: "Rosetta + Ink", declareSelf: 'base,	// (protoApp's close box wants that name; a check box has a base of its own, so ijChoice asks the root for the app)
+  viewBounds: {left: 0, top: 0, right: 220, bottom: 150}, on: ijOn, off: ijOff, seen: ijSeen, network: ijNet, words: ijWords,
+  stepAllocateContext: [|Array|: 'state, ijState, 'choice, ijChoice], state: nil, choice: nil,
+  // ==> whether it is as asked
+  Turn: func(want)
+    begin
+      local f := if want then on else off, r := call f with (network, words);
+      Print("join: turn " & (if want then "on " else "off ") & r);
+      return r >= 0;
+    end,
+  Status: func()
+    begin
+      local f := seen, out := MakeBinary(128, 'seen), n := call f with (0, out);
+      if n < 0 then return "Off: Rosetta reads alone.";
+      if n = 0 then return "On. Nothing written yet.";
+      call f with (n - 1, out);
+      return "On. Words: " & n & "\nThe last one:\nRosetta: " & ExtractCString(out, 0) & "\nInk: " & ExtractCString(out, 40) & "\nWritten: " & ExtractCString(out, 80);
+    end,
+  viewSetupDoneScript: func() begin SetValue(state, 'text, :Status()); inherited:?viewSetupDoneScript(); end,
+  stepChildren: [|Array|: ijChoice, ijState]};
+ijChoice := {preallocatedContext: 'choice, _proto: @protoCheckBox, text: "Read with Rosetta and Ink", viewBounds: {left: 10, top: 22, right: 210, bottom: 38},
+  viewSetupFormScript: func() begin viewValue := if GetUserConfig('inkJoinOn) then true else nil; end,
+  valueChanged: func()
+    begin
+      local app := GetRoot().|InkJoin@N@:cmrichmond|;
+      SetUserConfig('inkJoinOn, viewValue);
+      if not app:Turn(viewValue) then GetRoot():Notify(3, "Rosetta + Ink", "This Newton's Rosetta is not as expected, so nothing was changed.");
+      SetValue(app.state, 'text, app:Status());
+    end};
+ijState := {preallocatedContext: 'state, _proto: @protoStaticText, text: "", viewJustify: 0, viewBounds: {left: 10, top: 44, right: 210, bottom: 124}};

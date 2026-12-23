@@ -1,0 +1,21 @@
+foreach p in GetPackages() do
+            if (BeginsWith(p.title, "InkJoin") or BeginsWith(p.title, "InkRead") or BeginsWith(p.title, "WordWatch")) and not StrEqual(p.title, "InkJoin@N@:cmrichmond") then
+              try SafeRemovePackage(p.id) onexception |evt.ex| do Print("join: cannot remove " & p.title);
+          SetUserConfig('inkJoinOn, true); if @SPACE@ >= 0 then begin SetUserConfig('letterSpaceCursiveOption, @SPACE@); ReadCursiveOptions(); end; Print("join: letter space " & GetUserConfig('letterSpaceCursiveOption));
+          local seen := app.seen, told := 0, turns := 0, out := MakeBinary(128, 'seen), again, start;
+          again := func() begin
+            try
+              begin
+                local all := call seen with (told, out);
+                while told < all do
+                  begin
+                    call seen with (told, out);
+                    Print("join: " & told & " [" & ExtractCString(out, 0) & "] ink [" & ExtractCString(out, 40) & "] ==> [" & ExtractCString(out, 80) & "] " & ExtractLong(out, 120) & " strokes " & Band(ExtractLong(out, 124), 255) & " ticks " & ExtractLong(out, 124) div 65536);
+                    told := told + 1;
+                  end;
+                turns := turns + 1;
+                if turns < @TURNS@ then AddDelayedCall(again, nil, 500) else begin @END@ end;
+              end
+            onexception |evt.ex| do Print("join: error " & CurrentException().name & " " & CurrentException().error);
+          end;
+          AddDelayedCall(again, nil, 500);

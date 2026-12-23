@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 270" font-family="Helvetica, Arial, sans-serif" font-size="16" text-anchor="middle">
+  <title>How Rosetta + Ink reads a word</title>
+  <desc>The pen's strokes go to Rosetta and to the ink reader. Both give their guesses to the chooser, which picks the typed word.</desc>
+  <rect width="760" height="270" fill="#fff"/>
+  <g fill="none" stroke="#222" stroke-width="2">
+    <rect x="15" y="85" width="150" height="100" rx="10"/>
+    <rect x="245" y="25" width="170" height="80" rx="10"/>
+    <rect x="245" y="165" width="170" height="80" rx="10" stroke-width="4"/>
+    <rect x="490" y="95" width="120" height="80" rx="10"/>
+    <path d="M165 120L237 76M165 150L237 194M415 65L484 113M415 205L484 157M610 135H662"/>
+  </g>
+  <g fill="#222">
+    <path d="M243 72l-14 2 6 10zM243 198l-14-2 6-10zM490 117l-13-2 6-10zM490 153l-13 2 6 10zM670 135l-12-6v12z"/>
+    <text x="90" y="72">You write</text>
+    <text x="330" y="60" font-weight="bold">Rosetta</text><text x="330" y="83" font-size="14">Apple's, from the 1990s</text>
+    <text x="330" y="200" font-weight="bold">Ink reader</text><text x="330" y="223" font-size="14">ours, new</text>
+    <text x="550" y="130" font-weight="bold">Chooser</text><text x="550" y="153" font-size="14">picks the best</text>
+    <text x="712" y="141" font-size="20">hello</text>
+  </g>
+  <g fill="none" stroke="#1a4fa0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M38 112C37 128 37 142 36 156C40 142 50 133 54 141C56 146 53 152 55 156"/>
+    <path d="M65 146C74 145 81 141 77 136C71 131 63 141 66 150C69 158 78 157 84 152"/>
+    <path d="M94 111C92 128 91 142 93 153C94 157 98 157 100 154"/>
+    <path d="M110 112C108 128 107 142 109 153C110 157 114 157 116 154"/>
+    <path d="M134 137C124 135 120 146 125 153C131 159 142 154 142 145C142 138 137 135 131 138"/>
+  </g>
+</svg>

@@ -1,0 +1,33 @@
+# The two ink readers as libraries (inkreader_full, inkreader_small), and, when this is the project being built, their tools and
+# tests.  The package for Newtons is built by package/build.py.
+#   cmake -S . -B build/host -DCMAKE_BUILD_TYPE=Release && cmake --build build/host && ctest --test-dir build/host
+cmake_minimum_required(VERSION 3.16)
+project(ink-reader CXX)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release)
+endif()
+
+add_library(inkreader_full STATIC full/InkReader.cpp)
+target_include_directories(inkreader_full PUBLIC full)
+add_library(inkreader_small STATIC small/SmallReader.cpp)
+target_include_directories(inkreader_small PUBLIC small)
+foreach(reader inkreader_full inkreader_small)
+    target_compile_features(${reader} PUBLIC cxx_std_17)
+    if(NOT MSVC)
+        target_compile_options(${reader} PRIVATE -fwrapv -Wall -Wextra)
+    endif()
+endforeach()
+
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    enable_testing()
+    add_executable(readink full/readink.cpp)
+    add_executable(test_InkReader full/test_InkReader.cpp)
+    target_link_libraries(readink inkreader_full)
+    target_link_libraries(test_InkReader inkreader_full)
+    add_executable(readsmall small/readsmall.cpp)
+    add_executable(test_SmallReader small/test_SmallReader.cpp)
+    target_link_libraries(readsmall inkreader_small)
+    target_link_libraries(test_SmallReader inkreader_small)
+    add_test(NAME full COMMAND test_InkReader ${CMAKE_CURRENT_BINARY_DIR})
+    add_test(NAME small COMMAND test_SmallReader)
+endif()

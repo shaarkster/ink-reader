@@ -1,0 +1,62 @@
+# The ink reader
+
+A small reader of handwritten words. It follows the pen's movements, not a
+picture, and reads a whole word at once, on the device itself. It was made to
+help Rosetta, the Apple Newton's own handwriting reader.
+
+- [About the ink reader](docs/about.md): what it is and why, for everyone.
+- [In depth](docs/in-depth.md): how it works, what was tried, how well it reads.
+- [The package for Newtons](package/README.md): "Rosetta + Ink".
+
+## Two readers, for now
+
+| | full-size (`full/`) | small (`small/`) |
+|---|---|---|
+| Numbers | decimals | whole numbers only |
+| Network | 971 KB | 87 KB, its weights -1, 0 or 1 |
+| Used by | newton-re, built in | the package for Newtons |
+| Can learn the writer's hand | yes | no |
+
+They read about equally well. One is to take the other's place later: the
+small one, if it is fast enough everywhere. New work goes into it where it can.
+
+## What is not here
+
+A trained network and a word list. The networks so far are tuned to one
+person's hand, and the word list is Apple's, taken from the Newton. The tools
+that make both files from your own are here.
+
+## Build and test
+
+The readers need a C++17 compiler and nothing else:
+
+    cmake -S . -B build/host && cmake --build build/host && ctest --test-dir build/host
+
+Everything, the package too, with clang and LLVM's linker (tried with clang 18)
+and Python 3.9 or later:
+
+    python3 run_tests.py [--clang clang++] [--linker ld.lld]
+
+## Use it
+
+    python3 tools/full_words.py my-words.txt -o words.tsv      # "word<TAB>bonus" lines
+    python3 tools/small_words.py words.tsv small-words.bin
+    python3 tools/full_model.py my-model/ -o ink-model.bin     # needs PyTorch
+    python3 tools/small_model.py my-model/ -o small-model.bin
+    build/host/readink ink-model.bin words.tsv word.strokes
+    build/host/readsmall small-model.bin small-words.bin word.strokes
+
+A `.strokes` file has a line for each point, `x y ms flag`: flag 0 the pen
+down, 1 moved, 2 up. In a program, use `full/InkReader.h` or
+`small/SmallReader.h`.
+
+## What is here
+
+| | |
+|---|---|
+| `full/`, `small/` | the two readers, each with its test and a command to try it |
+| `package/` | the package: the join with Rosetta, its script, its builder |
+| `newton/` | a NewtonScript compiler and package writer, in Python; from the [Writing Collector](https://github.com/shaarkster/writing-collector), with `try` added |
+| `tools/` | make the network and word list files |
+
+MIT License; see [the credits](CREDITS.md).

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 170" font-family="Helvetica, Arial, sans-serif" font-size="15" text-anchor="middle">
+  <title>How the ink reader reads one word</title>
+  <desc>Four steps: the ink, small pen moves, the network's guess at the letters, and the word list, which gives the word.</desc>
+  <rect width="800" height="170" fill="#fff"/>
+  <g fill="none" stroke="#222" stroke-width="2">
+    <rect x="10" y="40" width="160" height="80" rx="10"/><rect x="215" y="40" width="160" height="80" rx="10"/>
+    <rect x="420" y="40" width="160" height="80" rx="10" stroke-width="4"/><rect x="625" y="40" width="165" height="80" rx="10"/>
+    <path d="M170 80h34M375 80h32M580 80h34"/>
+  </g>
+  <g fill="#222">
+    <path d="M213 80l-12-6v12zM417 80l-12-6v12zM623 80l-12-6v12z"/>
+    <text x="90" y="25">1. Your ink</text><text x="295" y="25">2. Pen moves</text><text x="500" y="25">3. The network</text><text x="707" y="25">4. The word list</text>
+    <text x="500" y="75" font-weight="bold">h  e  c?  l  o</text><text x="500" y="100" font-size="13">likely letters</text>
+    <text x="707" y="75" font-weight="bold">hello</text><text x="707" y="100" font-size="13">best real word</text>
+    <text x="90" y="148" font-size="13">as you wrote it</text><text x="295" y="148" font-size="13">many tiny steps</text><text x="500" y="148" font-size="13">learned by practice</text><text x="707" y="148" font-size="13">about 74,000 words</text>
+  </g>
+  <g fill="none" stroke="#1a4fa0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <g><path d="M38 57C37 73 37 87 36 101C40 87 50 78 54 86C56 91 53 97 55 101"/><path d="M65 91C74 90 81 86 77 81C71 76 63 86 66 95C69 103 78 102 84 97"/><path d="M94 56C92 73 91 87 93 98C94 102 98 102 100 99"/><path d="M110 57C108 73 107 87 109 98C110 102 114 102 116 99"/><path d="M134 82C124 80 120 91 125 98C131 104 142 99 142 90C142 83 137 80 131 83"/></g>
+    <g transform="translate(205 0)" stroke-dasharray="0.1 6" stroke-width="3.6"><path d="M38 57C37 73 37 87 36 101C40 87 50 78 54 86C56 91 53 97 55 101"/><path d="M65 91C74 90 81 86 77 81C71 76 63 86 66 95C69 103 78 102 84 97"/><path d="M94 56C92 73 91 87 93 98C94 102 98 102 100 99"/><path d="M110 57C108 73 107 87 109 98C110 102 114 102 116 99"/><path d="M134 82C124 80 120 91 125 98C131 104 142 99 142 90C142 83 137 80 131 83"/></g>
+  </g>
+</svg>

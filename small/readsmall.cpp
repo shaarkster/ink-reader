@@ -1,0 +1,37 @@
+// readsmall: the small ink reader (SmallReader.h) on files of strokes.
+//
+//   readsmall small-model.bin small-words.bin file.strokes...
+//
+// A .strokes file is readink's. Prints "name<TAB>reading<TAB>score<TAB>moves<TAB>ms" for each, and at the end the most memory used.
+// ALL=1: every reading, "word/score". UNIT (8): how many whole numbers a unit of the files becomes; a Newton's own are eighths of a pixel.
+// (The only decimals are here, reading the files.)
+#include "SmallReader.h"
+#include <chrono>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <string>
+#include <vector>
+using std::vector; using std::string;
+static string All(const char* path) { string s; FILE* f = fopen(path, "rb"); if (f == nullptr) { perror(path); exit(1); } char b[65536]; size_t n; while ((n = fread(b, 1, sizeof(b), f)) > 0) s.append(b, n); fclose(f); return s; }
+int main(int argc, char** argv)
+{
+	const double unit = getenv("UNIT") != nullptr ? atof(getenv("UNIT")) : 8;
+	string net = All(argv[1]), list = All(argv[2]); WholeNetwork n;
+	if (!OpenWhole(&n, (const uint8_t*) net.data(), net.size())) { printf("no network\n"); return 1; }
+	SmallWords words; if (!OpenSmallWords(&words, (const uint8_t*) list.data(), list.size())) { printf("no words\n"); return 1; }
+	size_t most = 0;
+	auto now = [] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
+	for (int a = 3; a < argc; a++)
+	{
+		string s = All(argv[a]); vector<WholePoint> p; vector<long> counts; float x, y, ms; int flag;
+		for (const char* l = s.c_str(); l != nullptr && *l != 0; l = strchr(l, '\n') != nullptr ? strchr(l, '\n') + 1 : nullptr)
+			if (sscanf(l, "%f %f %f %d", &x, &y, &ms, &flag) == 4) { if (flag == 0) counts.push_back(0); if (counts.empty()) continue; p.push_back({ (int32_t) lround(x * unit), (int32_t) lround(y * unit) }); counts.back()++; }
+		const double t = now(); long frames = WholeMoves(p.data(), counts.data(), (long) counts.size(), nullptr, 4000), found = 0; WholeWord out[5];
+		if (frames > 0) { vector<int32_t> moves((size_t) frames * 3); WholeMoves(p.data(), counts.data(), (long) counts.size(), moves.data(), frames); const size_t size = SmallRoom(&n, frames); if (size > most) most = size; void* m = malloc(size); found = ReadSmall(&n, &words, moves.data(), frames, m, out, 5); free(m); }
+		if (getenv("ALL") != nullptr) { printf("%s", argv[a]); for (long i = 0; i < found; i++) printf("\t%s/%.3f", out[i].fText, out[i].fScore / 65536.); printf("\n"); continue; }		// ALL=1: every guess
+		printf("%s\t%s\t%.4f\t%ld\t%.2f\n", argv[a], found > 0 ? out[0].fText : "", found > 0 ? out[0].fScore / 65536. : 0, frames, now() - t);
+	}
+	fprintf(stderr, "most memory %zu, for none %zu\n", most, SmallRoom(&n, 0));
+}
