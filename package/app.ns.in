@@ -2,9 +2,8 @@ part := {app: '|InkReader:cmrichmond|, text: "Rosetta + Ink", icon: ijIcon, theF
 ijIcon := {bounds: {left: 0, top: 0, right: 32, bottom: 32}, bits: bitmap('bits, "icon-bits.png"), mask: bitmap('bits, "icon-mask.png")};
 ijCode := binary('nativeModule, "join.bin");
 ijNet := binary('network, "network.bin");
-ijWords := binary('words, "words.bin");
-ijOn := {class: 'BinCFunction, code: ijCode, numArgs: 2, offset: @Install@};
-ijOff := {class: 'BinCFunction, code: ijCode, numArgs: 2, offset: @Remove@};
+ijOn := {class: 'BinCFunction, code: ijCode, numArgs: 1, offset: @Install@};
+ijOff := {class: 'BinCFunction, code: ijCode, numArgs: 1, offset: @Remove@};
 ijSeen := {class: 'BinCFunction, code: ijCode, numArgs: 2, offset: @Seen@};
 ijLog := {class: 'BinCFunction, code: ijCode, numArgs: 2, offset: @LogWords@};
 // Off until the writer switches it on; the choice is kept (inkReaderOn of the user configuration)
@@ -30,7 +29,7 @@ ijRemove := func(partFrame)
       begin
         off := form.off;
         partFrame.ijForm := nil;
-        Print("join: package going, off " & (call off with (form.network, form.words)));
+        Print("join: package going, off " & (call off with (form.network)));
       end;
   end;
 ijLater := func(turn) begin local app := GetRoot().|InkReader:cmrichmond|; if app then app:WatchLog(turn); end;
@@ -42,7 +41,7 @@ ijDelete := func()
       if soup and not store:IsReadOnly() then begin soup:RemoveFromStoreXmit(nil); Print("join: log deleted " & (if store:GetSoup("InkReader:cmrichmond") then "no" else "yes")); end;
     end;
 ijBase := {_proto: @protoApp, appSymbol: '|InkReader:cmrichmond|, title: "Rosetta + Ink", declareSelf: 'base,	// (protoApp's close box wants that name; a check box has a base of its own, so ijChoice asks the root for the app)
-  viewBounds: {left: 0, top: 0, right: 220, bottom: 180}, on: ijOn, off: ijOff, seen: ijSeen, keep: ijLog, network: ijNet, words: ijWords,
+  viewBounds: {left: 0, top: 0, right: 220, bottom: 180}, on: ijOn, off: ijOff, seen: ijSeen, keep: ijLog, network: ijNet,
   stepAllocateContext: [|Array|: 'state, ijState, 'choice, ijChoice, 'logChoice, ijLogChoice], state: nil, choice: nil, logChoice: nil,
   kLogName: "InkReader:cmrichmond", kLogWords: 300, logTurn: 0, later: ijLater,
   // the words waiting go to the soup, which keeps the newest kLogWords
@@ -82,7 +81,7 @@ ijBase := {_proto: @protoApp, appSymbol: '|InkReader:cmrichmond|, title: "Rosett
   // ==> whether it is as asked
   Turn: func(want)
     begin
-      local f := if want then on else off, r := call f with (network, words);
+      local f := if want then on else off, r := call f with (network);
       Print("join: turn " & (if want then "on " else "off ") & r);
       return r >= 0;
     end,

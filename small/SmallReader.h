@@ -1,15 +1,24 @@
 // The small ink reader: InkReader.h's way of reading in whole numbers alone, its network's weights -1, 0 or 1, for processors with no
-// floating point and little memory (docs/in-depth.md). The network and the words stay where they lie, in a package say: only SmallRoom
-// is asked for. 65536 is 1 throughout. The network is made by tools/small_model.py, the word list by tools/small_words.py; both are
-// big-endian. No library but memcpy, memset, memcmp and strcmp. Compile with -fwrapv: a damaged network's sums may run over.
+// floating point and little memory (docs/in-depth.md). The network stays where it lies, in a package say, and the words in
+// the Newton's ROM: only SmallRoom is asked for. 65536 is 1 throughout. The network is made by tools/small_model.py; big-endian. No
+// library but memcpy, memset, memcmp and strcmp. Compile with -fwrapv: a damaged network's sums may run over.
 #ifndef __SMALLREADER_H
 #define __SMALLREADER_H
 #include <stdint.h>
 #include <stddef.h>
 struct WholePoint	{ int32_t fX, fY; };				// any unit, the finer the better: a Newton's tablet has eighths of a pixel; no wider or higher than 2^30
 struct WholeWord	{ char fText[72]; int32_t fScore; };	// natural logarithm * 65536, no lower than -32767
-struct SmallWords	{ const uint8_t* fEntries; long fCount; int32_t fBonus[16]; };	// in memory
-bool	OpenSmallWords(SmallWords* words, const uint8_t* bytes, size_t size);
+// The words: Apple's own lists where they lie in the ROM (US 2.1, 717006), so none are given away. How common a word is comes with them: 1 for
+// listed, 2 to 4 for the frequent ones.
+enum { kWordLists = 3, kMostPlaces = 8 };
+struct SmallWords	{ const uint8_t* fLists[kWordLists]; };
+const size_t	kRomNeeded = 0x70c21d;		// how much of the ROM is looked at
+bool	OpenSmallWords(SmallWords* words, const uint8_t* rom);
+						// false: another ROM (every byte of the lists is checked)
+// The places in the lists after one more letter (small, if it has a size): `to` has room for kMostPlaces; from none: the beginning.
+// ==> how many; *common: how common the word that ends there is, 0 when none does
+long	NextPlaces(const SmallWords* words, const uint32_t* from, long count, char letter, uint32_t* to, int* common);
+static inline int32_t	WordBonus(int common)	{ return (common - 1) * 98304; }	// 1.5 a class
 struct WholeNetwork
 {
 	long			fLetters, fHidden, fLayers;

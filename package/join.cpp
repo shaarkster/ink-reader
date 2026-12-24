@@ -307,7 +307,7 @@ Hook(char** words, UniChar* scores, Word strokes, Word count)
 /*---- for the package's script ----*/
 
 extern "C" Ref
-Install(RefArg, RefArg network, RefArg words)
+Install(RefArg, RefArg network)
 {
 	if (There() != nullptr) return MakeInt(2);
 	const Word object = At(kRosRecognizer);
@@ -317,18 +317,20 @@ Install(RefArg, RefArg network, RefArg words)
 	for (Word i = 0; i < sizeof(Join) / 4; i++) ((Word*) j)[i] = i < 5 ? At(object + 4 * i) : 0;
 	j->fRosetta = (Word*) At(object + 4); j->fSelf = j; j->fTable = PassTable; j->fMark = kMark; j->fHeap = Rom<Word>(kGetHeap);
 	// (a RefArg is the address of what holds it; locked: they are used where they lie, in the package)
-	const Byte* n = Rom<const Byte*>(kLockedBinaryPtr, &network); const Byte* w = Rom<const Byte*>(kLockedBinaryPtr, &words);
+	const Byte* n = Rom<const Byte*>(kLockedBinaryPtr, &network);
+	const Byte* rom = nullptr;
+	__asm__("" : "+r"(rom));			// (the ROM begins at 0, which the compiler would take for no address)
 	int32_t why = 1;
 	if (!OpenWhole(&j->fNetwork, n, (size_t) Rom<long>(kLength, network->ref))) why = -3;
-	else if (!OpenSmallWords(&j->fWords, w, (size_t) Rom<long>(kLength, words->ref))) why = -4;
+	else if (!OpenSmallWords(&j->fWords, rom)) why = -4;
 	else if (!HandOver(kRosCheckWords, (Word) Hook)) why = -5;
 	if (why == 1) { *(Word*) (object + 4) = (Word) j; return MakeInt(1); }
-	Rom<void>(kUnlockRefArg, &network); Rom<void>(kUnlockRefArg, &words); Rom<void>(kDisposPtr, (void*) j);
+	Rom<void>(kUnlockRefArg, &network); Rom<void>(kDisposPtr, (void*) j);
 	return MakeInt(why);
 }
 
 extern "C" Ref
-Remove(RefArg, RefArg network, RefArg words)
+Remove(RefArg, RefArg network)
 {
 	Join* j = There();
 	if (j == nullptr) return MakeInt(0);
@@ -336,7 +338,7 @@ Remove(RefArg, RefArg network, RefArg words)
 	*(Word*) (At(kRosRecognizer) + 4) = (Word) j->fRosetta;
 	j->fMark = 0;
 	EndLog(j);
-	Rom<void>(kUnlockRefArg, &network); Rom<void>(kUnlockRefArg, &words); Rom<void>(kDisposPtr, (void*) j);
+	Rom<void>(kUnlockRefArg, &network); Rom<void>(kDisposPtr, (void*) j);
 	return MakeInt(1);
 }
 

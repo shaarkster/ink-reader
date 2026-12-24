@@ -25,29 +25,19 @@ SameWord(const char* a, const char* b)			// but for capitals and marks
 	}
 }
 
-static inline Word
-Entry(const SmallWords* w, long i)
-{
-	const Byte* p = w->fEntries + 4 * i;
-	return (Word) p[0] << 24 | (Word) p[1] << 16 | (Word) p[2] << 8 | p[3];
-}
-
 static int32_t
 Language(const SmallWords* w, const char* s)	// how common, a natural logarithm
 {
-	long n = Size(s);
+	long n = Size(s), count = 0;
 	while (n > 0 && IsMark(*s)) s++, n--;
 	while (n > 0 && IsMark(s[n - 1])) n--;
-	Word entry = Entry(w, 0);
+	uint32_t places[2][kMostPlaces]; int common = 0;
 	for (long i = 0; i < n; i++)
 	{
-		Word at = entry & 0xfffff;
-		if (at == 0) return kNoWord;
-		while ((char) ((entry = Entry(w, (long) at)) >> 25) != Lower(s[i]))
-			if ((entry >> 24 & 1) != 0) return kNoWord; else at++;
+		count = NextPlaces(w, i > 0 ? places[i & 1] : nullptr, count, Lower(s[i]), places[~i & 1], &common);
+		if (count == 0 && (common == 0 || i + 1 < n)) return kNoWord;
 	}
-	const Word bonus = entry >> 20 & 15;
-	return n == 0 || bonus == 0 ? kNoWord : kListed + (w->fBonus[bonus] >> 6);
+	return common == 0 ? kNoWord : kListed + (WordBonus(common) >> 6);
 }
 
 static int32_t

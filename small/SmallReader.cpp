@@ -377,47 +377,110 @@ WholeMoves(const WholePoint* points, const long* counts, long strokes, Whole* mo
 }
 
 
-/*---- the words: tools/small_words.py's list ----*/
+/*---- the words: Apple's lists in the ROM ----*/
+
+// An "Airus" list: 'a', its kind (the high four bits: bytes with each word), then a tree. A letter: itself; a byte (the high two bits: how the
+// way to the next letter of the same place is written, 0 for none; 0x20 nothing follows; 0x10 a word ends); the rest of that way; the word's bytes;
+// what follows it; the next letter of the same place.
+static const struct { uint32_t fAt, fSize; uint8_t fKind; } kLists[kWordLists] =
+	{ { 0x0069943c, 387360, 0x07 }, { 0x006f7d60, 68280, 0x07 }, { 0x0070ac74, 5541, 0x17 } };	// gEnum80sh_words, gEnum80spellcheck_ignore, gEnum81sh_common_freq_fwd
+const uint32_t	kListsSum = 0x2b1de36e;
 
 bool
-OpenSmallWords(SmallWords* words, const uint8_t* bytes, size_t size)
+OpenSmallWords(SmallWords* words, const uint8_t* rom)
 {
-	if (size < 84 || memcmp(bytes, "NINW", 4) != 0 || Long(bytes + 4) != 1)
-		return false;
-	const long count = Long(bytes + 12);
-	if (count < 1 || count > 1 << 20 || size != 80 + 4 * (size_t) count)
-		return false;
-	for (long i = 0; i < 16; i++)
+	uint32_t sum = 0;
+	for (long i = 0; i < kWordLists; i++)
 	{
-		words->fBonus[i] = Long(bytes + 16 + 4 * i);
-		if (words->fBonus[i] > 100 * kOne || words->fBonus[i] < -100 * kOne)
+		const uint8_t* p = rom + kLists[i].fAt;
+		if ((uint32_t) Long(p) != kLists[i].fSize || p[4] != 'a' || p[5] != kLists[i].fKind)
 			return false;
+		words->fLists[i] = p + 4;
+		for (const uint8_t* q = p + 4; q < p + 4 + kLists[i].fSize; q++)
+			sum = (sum << 5 | sum >> 27) + *q;
 	}
-	words->fEntries = bytes + 80;
-	words->fCount = count;
-	// (every place is within the list, and the list's end ends one: a walk along a place stops)
-	for (long i = 0; i < count; i++)
-		if ((Long(words->fEntries + 4 * i) & 0xfffff) >= count)
-			return false;
-	return (Long(words->fEntries + 4 * (count - 1)) >> 24 & 1) != 0;
+	return sum == kListsSum;		// (to the byte: the walks look no further)
 }
 
-static inline uint32_t	Entry(const SmallWords* words, long i)	{ return (uint32_t) Long(words->fEntries + 4 * i); }
+long
+NextPlaces(const SmallWords* words, const uint32_t* from, long count, char letter, uint32_t* to, int* common)
+{
+	long n = 0;
+	*common = 0;
+	for (long i = 0; i < (from != NULL ? count : (long) kWordLists); i++)
+	{
+		const uint32_t list = from != NULL ? from[i] >> 30 : (uint32_t) i;
+		const uint8_t* const start = words->fLists[list];
+		const uint8_t* p = start + (from != NULL ? from[i] & 0x3fffffff : 2);
+		const long bytes = start[1] >> 4;
+		for (;;)
+		{
+			const uint32_t is = p[0], flags = p[1], way = flags >> 6;
+			const uint8_t* next = p + 2 + (way == 2 ? 1 : way == 3 ? 3 : 0);
+			const uint8_t* const extra = next;
+			if ((flags & 0x10) != 0)
+				next += bytes;
+			if ((is >= 'A' && is <= 'Z' ? is + 32 : is) == (uint32_t) (uint8_t) letter)
+			{
+				if ((flags & 0x10) != 0)
+				{
+					const int c = 1 + (bytes != 0 ? *extra : 0);
+					if (c > *common) *common = c;
+				}
+				if ((flags & 0x20) == 0 && n < kMostPlaces)
+					to[n++] = list << 30 | (uint32_t) (next - start);
+			}
+			if (way == 0)
+				break;
+			uint32_t on = flags & 15;
+			for (const uint8_t* q = p + 2; q < extra; q++)
+				on = on << 8 | *q;
+			p = next + on;
+		}
+	}
+	return n;
+}
+
+// The beginnings of words met while one is read, looked up once while they are in the running: 0 is the empty one
+const long	kMostPrefixes = 512, kMostHeld = 2048, kSteps = 2048;
+struct Prefix	{ uint16_t fFirst; uint8_t fCount, fCommon; };
+struct Prefixes
+{
+	Prefix		fAll[kMostPrefixes];
+	uint32_t	fPlaces[kMostHeld], fStep[kSteps];		// fStep: from << 18 | letter << 11 | to, + 1 << 31
+	long		fCount, fHeld, fSteps;
+};
 
 static long
-Child(const SmallWords* words, long node, char letter)		// 0 for none
+Child(const SmallWords* words, Prefixes* all, long node, char letter)		// 0 for none
 {
-	long at = Entry(words, node) & 0xfffff;
-	if (at != 0)
-		for (;; at++)
+	const uint32_t key = 0x80000000 | (uint32_t) node << 18 | (uint32_t) (letter & 127) << 11;
+	long slot = (long) (((uint32_t) node * 37 + (uint32_t) letter * 101) & (kSteps - 1));
+	for (long tries = 0; all->fStep[slot] != 0; slot = (slot + 1) & (kSteps - 1))
+	{
+		if ((all->fStep[slot] & ~2047u) == key)
+			return (long) (all->fStep[slot] & 2047);
+		if (++tries == kSteps - 1)
+			return 0;
+	}
+	long to = 0;
+	const Prefix& from = all->fAll[node];
+	if ((node == 0 || from.fCount != 0) && all->fCount < kMostPrefixes && all->fHeld + kMostPlaces <= kMostHeld)
+	{
+		int common;
+		const long n = NextPlaces(words, node == 0 ? NULL : all->fPlaces + from.fFirst, from.fCount, letter, all->fPlaces + all->fHeld, &common);
+		if (n > 0 || common != 0)
 		{
-			const uint32_t entry = Entry(words, at);
-			if ((char) (entry >> 25) == letter)
-				return at;
-			if ((entry >> 24 & 1) != 0)
-				break;
+			to = all->fCount++;
+			Prefix& p = all->fAll[to];
+			Store((int16_t*) &p.fFirst, (Whole) all->fHeld);
+			p.fCount = (uint8_t) n; p.fCommon = (uint8_t) common;
+			all->fHeld += n;
 		}
-	return 0;
+	}
+	all->fStep[slot] = key | (uint32_t) to;
+	all->fSteps++;
+	return to;
 }
 
 
@@ -472,7 +535,8 @@ struct Search
 		if (b.fLength + (column != 0) >= 72)
 			return NULL;
 		const uint32_t text = column != 0 ? b.fHash * 33 + (unsigned char) fAlphabet[column - 1] : b.fHash;
-		const uint32_t hash = (text ^ (uint32_t) (kind * 31 + node)) * 2654435761u;
+		// (in a word the text says which place it is: its number may be another since Tidy)
+		const uint32_t hash = (text ^ (uint32_t) (kind * 31 + (kind == kInWord ? 0 : node))) * 2654435761u;
 		for (uint32_t slot = (hash ^ hash >> 15) % kHashSize;; slot = (slot + 1) % kHashSize)
 		{
 			const Whole held = Load(fHash + slot);
@@ -492,17 +556,54 @@ struct Search
 				return &n;
 			}
 			Next& n = fNew[held];
-			if (n.fHash == text && n.fKind == kind && n.fNode == node && SameText(n, b, column))
+			if (n.fHash == text && n.fKind == kind && (kind == kInWord || n.fNode == node) && SameText(n, b, column))
 				return &n;
 		}
 	}
 };
 
+#ifndef TIDY_AT
+#define TIDY_AT		2		// when half full (the test: at each move)
+#endif
+// Before any of its room can run out: only the beginnings still in the running are kept (their places lie in the same order as they do)
+static void
+Tidy(Prefixes* all, Beginning* beam, long held)
+{
+	if (all->fCount <= kMostPrefixes / TIDY_AT && all->fHeld <= kMostHeld / TIDY_AT && all->fSteps <= kSteps / TIDY_AT)
+		return;
+	uint32_t* const now = all->fStep;			// (free from here on: 0, or a beginning's new number)
+	memset(now, 0, sizeof(all->fStep));
+	for (long k = 0; k < held; k++)
+		if (beam[k].fKind == kInWord)
+			now[beam[k].fNode] = 1;
+	long count = 1, places = 0;
+	for (long i = 1; i < all->fCount; i++)
+		if (now[i] != 0)
+		{
+			const Prefix p = all->fAll[i];
+			for (long j = 0; j < p.fCount; j++)
+				all->fPlaces[places + j] = all->fPlaces[p.fFirst + j];
+			Prefix& to = all->fAll[count];
+			Store((int16_t*) &to.fFirst, (Whole) places);
+			to.fCount = p.fCount;
+			to.fCommon = p.fCommon;
+			places += p.fCount;
+			now[i] = (uint32_t) count++;
+		}
+	for (long k = 0; k < held; k++)
+		if (beam[k].fKind == kInWord && beam[k].fNode != 0)
+			beam[k].fNode = (int32_t) now[beam[k].fNode];
+	memset(now, 0, sizeof(all->fStep));
+	all->fCount = count;
+	all->fHeld = places;
+	all->fSteps = 0;
+}
+
 size_t
 SmallRoom(const WholeNetwork* net, long moves)
 {
 	const size_t h = (size_t) net->fHidden;
-	return (size_t) moves * 4 * h * sizeof(int16_t) + (19 * h + 128) * sizeof(Whole) + sizeof(Search) + 8;
+	return (size_t) moves * 4 * h * sizeof(int16_t) + (19 * h + 128) * sizeof(Whole) + sizeof(Search) + sizeof(Prefixes) + 8;
 }
 
 static const int16_t*
@@ -531,7 +632,12 @@ ReadSmall(const WholeNetwork* net, const SmallWords* words, const Whole* moves, 
 	const long h = net->fHidden, columns = net->fLetters + 1;
 	// (first what wants the pointers' own alignment)
 	Search* search = (Search*) memory;
-	Whole* work = (Whole*) (search + 1);
+	Prefixes* prefixes = (Prefixes*) (search + 1);
+	Whole* work = (Whole*) (prefixes + 1);
+	memset(prefixes->fStep, 0, sizeof(prefixes->fStep));
+	memset(prefixes->fAll, 0, sizeof(Prefix));
+	prefixes->fCount = 1;
+	prefixes->fHeld = prefixes->fSteps = 0;
 	Whole* row = work + 19 * h;
 	int16_t* a = (int16_t*) (row + 128);
 	const uint8_t* last;
@@ -549,6 +655,7 @@ ReadSmall(const WholeNetwork* net, const SmallWords* words, const Whole* moves, 
 		for (int i = 1; i < columns; i++)
 			if (row[i] > kLeastChance)
 				live[lives++] = i;
+		Tidy(prefixes, beam, held);
 		search->fCount = 0;
 		memset(search->fHash, 0xff, sizeof(search->fHash));
 		for (int k = 0; k < held; k++)
@@ -563,7 +670,7 @@ ReadSmall(const WholeNetwork* net, const SmallWords* words, const Whole* moves, 
 					same->fLetter = AddChances(same->fLetter, b.fLetter + row[b.fLast]);
 			}
 			const bool atStart = b.fKind == kInWord && b.fNode == 0;
-			const int bonus = b.fKind == kInWord && !atStart ? (int) (Entry(words, b.fNode) >> 20 & 15) : 0;	// 0: no word ends here
+			const int bonus = b.fKind == kInWord && !atStart ? (int) prefixes->fAll[b.fNode].fCommon : 0;	// 0: no word ends here
 			for (int j = 0; j < lives; j++)
 			{
 				const char letter = net->fAlphabet[live[j] - 1];
@@ -575,13 +682,13 @@ ReadSmall(const WholeNetwork* net, const SmallWords* words, const Whole* moves, 
 				int n = 0;
 				if (b.fKind == kInWord && (!isBig || atStart))
 				{
-					const long child = Child(words, b.fNode, isBig ? (char) (letter + 'a' - 'A') : letter);
+					const long child = Child(words, prefixes, b.fNode, isBig ? (char) (letter + 'a' - 'A') : letter);
 					if (child != 0)
 						kinds[n] = kInWord, to[n] = child, more[n++] = 0;
 				}
 				if ((bonus != 0 || (b.fKind == kMarks && b.fNode < 2) || b.fKind == kFree)
 				 && (letter == '.' || letter == ',' || letter == '?' || letter == '!' || letter == ';' || letter == ':' || letter == '"' || letter == '\''))
-					kinds[n] = kMarks, to[n] = b.fKind == kMarks ? b.fNode + 1 : 1, more[n++] = bonus != 0 ? words->fBonus[bonus] : 0;
+					kinds[n] = kMarks, to[n] = b.fKind == kMarks ? b.fNode + 1 : 1, more[n++] = bonus != 0 ? WordBonus(bonus) : 0;
 				if ((atStart || b.fKind == kFree) && letter != ' ')
 				{
 					const bool has = isLetter || (b.fKind == kFree && b.fNode == 1);
@@ -642,10 +749,10 @@ ReadSmall(const WholeNetwork* net, const SmallWords* words, const Whole* moves, 
 	for (long k = 0; k < held; k++)
 	{
 		const Beginning& b = beam[k];
-		const int bonus = b.fKind == kInWord && b.fNode != 0 ? (int) (Entry(words, b.fNode) >> 20 & 15) : 0;
+		const int bonus = b.fKind == kInWord && b.fNode != 0 ? (int) prefixes->fAll[b.fNode].fCommon : 0;
 		if (b.fLength == 0 || (b.fKind == kInWord && bonus == 0))
 			continue;
-		const Whole score = base + AddChances(b.fBlank, b.fLetter) + (bonus != 0 ? words->fBonus[bonus] : 0);
+		const Whole score = base + AddChances(b.fBlank, b.fLetter) + (bonus != 0 ? WordBonus(bonus) : 0);
 		long at = 0;
 		while (at < found && strcmp(out[at].fText, b.fText) != 0)
 			at++;

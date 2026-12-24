@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of the package builder (newton/, package/build.py) and the word list tools.  No compiler is needed.
+"""Tests of the package builder (newton/, package/build.py) and the word list tool.  No compiler is needed.
 python3 test_tools.py"""
 import importlib.util, struct, subprocess, sys, tempfile, unittest
 from pathlib import Path
@@ -18,7 +18,6 @@ def load(name, path):
 
 
 build = load('build_package', 'package/build.py')
-small_words = load('small_words', 'tools/small_words.py')
 read_log = load('read_log', 'tools/read_log.py')
 S = Symbol
 
@@ -54,14 +53,14 @@ class Package(unittest.TestCase):
     PLACES = {'Install': 4, 'Remove': 8, 'Seen': 12, 'LogWords': 16}
 
     def test_the_package(self):
-        make = lambda **trial: build.package(b'code', self.PLACES, b'network', b'words', **trial)
+        make = lambda **trial: build.package(b'code', self.PLACES, b'network', **trial)
         data = make()
         self.assertEqual(data, make())
         head, part = unpack(data)
         self.assertEqual((head['name'], head['version'], head['size']), ('InkReader:cmrichmond', 1, len(data)))
         form = part[S('theForm')]
         self.assertEqual([form[S(n)][S('offset')] for n in ('on', 'off', 'seen')], [4, 8, 12])
-        self.assertEqual((form[S('on')][S('code')].data, form[S('network')].data, form[S('words')].data), (b'code', b'network', b'words'))
+        self.assertEqual((form[S('on')][S('code')].data, form[S('network')].data), (b'code', b'network'))
         for end in build.ENDS:
             self.assertGreater(len(make(test=10, end=end, space=5)), len(data))
 
@@ -94,18 +93,12 @@ class Words(unittest.TestCase):
     def run_full(self, *a):
         return subprocess.run([sys.executable, str(ROOT / 'tools/full_words.py'), *map(str, a)], capture_output=True, text=True, timeout=60)
 
-    def test_both_lists(self):
+    def test_list(self):
         with tempfile.TemporaryDirectory() as tmp:
-            given, full, small = (Path(tmp) / n for n in ('given', 'words.tsv', 'small.bin'))
+            given, full = (Path(tmp) / n for n in ('given', 'words.tsv'))
             given.write_text('the\t4.5\ncat\ncats\nhat\t3\nhats\n', encoding='ascii')
             r = self.run_full(given, '-o', full)
             self.assertEqual((r.returncode, full.read_text()), (0, 'cat\ncats\nhat\t3\nhats\nthe\t4.5\n\t5\n'))
-            subprocess.run([sys.executable, str(ROOT / 'tools/small_words.py'), str(full), str(small)], check=True, timeout=60, stdout=subprocess.DEVNULL)
-            data = small.read_bytes()
-            count, entries = struct.unpack_from('>2L', data, 8)
-            back = small_words.words(struct.unpack_from('>%dL' % entries, data, 80))
-            bonus = struct.unpack_from('>16l', data, 16)
-            self.assertEqual({w: bonus[b] / 65536 for w, b in back.items()}, {'the': 4.5, 'cat': 0, 'cats': 0, 'hat': 3, 'hats': 0})
 
     def test_refused(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -4,7 +4,7 @@ Rosetta reads a word, the small ink reader reads the same strokes, and the
 likelier word goes first. The icon "Rosetta + Ink" in Extras has one switch.
 It is off until you switch it on, and then stays on after a restart.
 
-    python3 package/build.py --network small-model.bin --words small-words.bin [--einstein]
+    python3 package/build.py --network small-model.bin [--einstein]
 
 `--einstein` leaves out instructions the Einstein emulator does not have.
 The package is `InkReader:cmrichmond`, version 1. Delete the one a Newton has
@@ -32,11 +32,14 @@ and a store erases late: what is deleted can be found in its bytes for a while.
 | newton-re | **does not work**: switched on, it stops at an address of Apple's ROM. newton-re has the full-size reader built in |
 | a real MessagePad 2100 | not tried |
 
-It uses addresses of that one ROM. They are checked first; if anything is not
-as expected, nothing is changed.
+It uses addresses of that one ROM, and the word lists in it. They are checked
+first, the lists to the last byte; if anything is not as expected, nothing is
+changed.
 
 ## How it works
 
+- The words are Apple's own, read where they lie in the ROM: about 73,800 in
+  three lists. The package holds none of them, and is 123 KB.
 - Rosetta hands each word's guesses over through one pointer. `Hook`
   (`join.cpp`) goes in there: guesses in, the better order out.
 - `choose.inc` picks the word, from Rosetta's scores, the ink reader's, and

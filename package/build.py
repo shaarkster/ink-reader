@@ -4,16 +4,15 @@
 Purpose
     Compiles the small reader and join.cpp for the Newton's processor, checks
     that the code can run from wherever the package lies, and packs it with a
-    network, a word list and the script app.ns.in.
+    network and the script app.ns.in.  The words are the Newton's own, in its ROM.
 Inputs
-    A network (tools/small_model.py) and a word list (tools/small_words.py):
-    neither is in the repository.  clang++ and LLVM's linker, 18 or later;
+    A network (tools/small_model.py), not in the repository.  clang++ and LLVM's linker, 18 or later;
     Python 3.9 or later.
 Output
     The package file (-o, default build/InkReader.pkg, with --einstein build/InkReader-einstein.pkg); the same
     inputs and compiler give the same bytes.
 Invocation
-    python3 package/build.py --network small-model.bin --words small-words.bin
+    python3 package/build.py --network small-model.bin
         [--einstein] [--clang PROGRAM] [--linker "PROGRAM ARGUMENT"] [-o OUT.pkg]
     --einstein leaves out the instructions the Einstein emulator has not.
     A trial (--test N): puts itself on, tells every word in the log for N half
@@ -114,10 +113,10 @@ def script(places, test=None, end='stay', space=-1):
     return text
 
 
-def package(code, places, network, words, **trial):
+def package(code, places, network, **trial):
     """==> the package's bytes."""
     with tempfile.TemporaryDirectory() as tmp:
-        for name, data in (('join.bin', code), ('network.bin', network), ('words.bin', words),
+        for name, data in (('join.bin', code), ('network.bin', network),
                            *((n, (HERE / n).read_bytes()) for n in ('icon-bits.png', 'icon-mask.png'))):
             (Path(tmp) / name).write_bytes(data)
         part = Source(script(places, **trial), tmp).value('part')
@@ -127,7 +126,6 @@ def package(code, places, network, words, **trial):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--network', required=True, type=Path)
-    ap.add_argument('--words', required=True, type=Path)
     ap.add_argument('--einstein', action='store_true')
     ap.add_argument('--clang', default=os.environ.get('CLANG', 'clang++'))
     ap.add_argument('--linker', default=os.environ.get('LLD', 'ld.lld'))
@@ -137,14 +135,14 @@ def main():
     ap.add_argument('-o', '--output', type=Path)
     a = ap.parse_args()
     try:
-        network, words = a.network.read_bytes(), a.words.read_bytes()
+        network = a.network.read_bytes()
     except OSError as e:
         sys.exit('build.py: %s' % e)
-    if network[:8] != b'NINK\0\0\0\3' or words[:8] != b'NINW\0\0\0\1':
-        sys.exit('build.py: not a small network and a small word list (tools/small_model.py, tools/small_words.py)')
+    if network[:8] != b'NINK\0\0\0\3' :
+        sys.exit('build.py: not a small network (tools/small_model.py)')
     code, places = machine_code(shlex.split(a.clang), shlex.split(a.linker), a.einstein)
     try:
-        data = package(code, places, network, words, test=a.test, end=a.end, space=a.space)
+        data = package(code, places, network, test=a.test, end=a.end, space=a.space)
     except ScriptError as e:
         sys.exit('build.py: app.ns.in: %s' % e)
     out = a.output or ROOT / 'build' / ('InkReader-einstein.pkg' if a.einstein else 'InkReader.pkg')

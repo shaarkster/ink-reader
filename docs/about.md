@@ -68,7 +68,7 @@ We also plan to find out whether the ink reader can replace Rosetta on a real **
 That is a challenge, because the MessagePad has far less speed and memory than a modern phone. So far:
 
 - **Rosetta + Ink works in Einstein**, a program that imitates a Newton on a modern computer or tablet.
-- **A much smaller ink reader has been tried out.** With its word list it takes less than half a megabyte, and in our tests it read about as well as the full one.
+- **A much smaller ink reader has been tried out.** It takes about an eighth of a megabyte, because it uses the word lists already in the Newton, and in our tests it read about as well as the full one.
 
 What we do not know yet is whether it would be fast enough. Only a test on a real MessagePad can tell us. It may not work, but we would love to see a Newton from 1997 learn to read better.
 

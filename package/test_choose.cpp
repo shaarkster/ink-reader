@@ -1,6 +1,6 @@
-// choose.inc on this computer: test_choose FOLDER (with small-words.bin, which test_SmallReader made there); no output but "ok" if all is well.
-// With "-" for the folder and a word list: from the input's lines, Rosetta's guess<TAB>score..., "||", ours<TAB>chance..., the words chosen.
-#include "../small/SmallReader.h"
+// choose.inc on this computer: test_choose; no output but "ok" if all is well.
+// test_choose - rom.bin: from the input's lines, Rosetta's guess<TAB>score..., "||", ours<TAB>chance..., the words chosen.
+#include "../small/WordLists.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -25,14 +25,20 @@ Pick(const SmallWords* w, std::vector<char*> r, std::vector<UniChar> s, const Wh
 int
 main(int argc, char** argv)
 {
-	if (argc < 2) return 2;
-	const bool lines = strcmp(argv[1], "-") == 0;
-	std::string b; FILE* f = fopen(lines && argc > 2 ? argv[2] : (std::string(argv[1]) + "/small-words.bin").c_str(), "rb");
-	if (f == nullptr) { printf("no word list\n"); return 1; }
-	for (int c; (c = fgetc(f)) != EOF;) b += (char) c;
-	fclose(f);
-	SmallWords w;
-	CHECK(OpenSmallWords(&w, (const uint8_t*) b.data(), b.size()));
+	const bool lines = argc > 1 && strcmp(argv[1], "-") == 0;
+	const WordLists made({ { "o", 0 }, { "Oo", 0 } }, { { "ooo", 0 } }, { { "o", 3 } });
+	SmallWords w = made.fWords;
+	std::string rom;
+	if (lines)
+	{
+		FILE* f = argc > 2 ? fopen(argv[2], "rb") : nullptr;
+		if (f != nullptr)
+		{
+			for (int c; (c = fgetc(f)) != EOF;) rom += (char) c;
+			fclose(f);
+		}
+		if (rom.size() < kRomNeeded || !OpenSmallWords(&w, (const uint8_t*) rom.data())) { printf("not the US 2.1 ROM (717006)\n"); return 1; }
+	}
 	static char l[9999];
 	while (lines && fgets(l, sizeof(l), stdin) != nullptr)
 	{
@@ -50,6 +56,8 @@ main(int argc, char** argv)
 	}
 	if (lines) return 0;
 
+	CHECK(Language(&w, "o") == kListed + 4608 && Language(&w, "\"OO!") == kListed && Language(&w, "ooo") == kListed);
+	CHECK(Language(&w, "oooo") == kNoWord && Language(&w, "x") == kNoWord && Language(&w, "ox") == kNoWord && Language(&w, "") == kNoWord && Language(&w, ".") == kNoWord);
 	auto word = [](const char* text, double chance) { WholeWord o; memset(&o, 0, sizeof(o)); snprintf(o.fText, sizeof(o.fText), "%s", text); o.fScore = (int32_t) (chance * 65536); return o; };
 	struct { const char* fText; double fChance; bool fInk, fWord; } const after[] = {
 		{ "water", .99, true, true }, { "gets", -4, true, true }, { "gets", -4.1, true, false }, { "get", 4.5, true, false }, { "don't", 0, true, true },
