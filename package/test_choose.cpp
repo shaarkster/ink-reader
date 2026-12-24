@@ -16,11 +16,17 @@ static const char*
 Pick(const SmallWords* w, std::vector<char*> r, std::vector<UniChar> s, WholeWord* ours, long n)
 {
 	Settle(ours, n);
+	MIsTh(r[0], ours, n);
 	bool letters = false;
 	for (const char* p = r[0]; *p != 0; p++) letters = letters || IsLetter(*p) || (Byte) *p >= 128;
+	static char room[kNumberRoom];
+	const char* number = s[0] < kInkScore ? Number(w, r.data(), s.data(), (long) r.size(), room) : nullptr;
+	if (number != nullptr) return number;
 	if (!letters || s[0] >= kInkScore) return IsWordAfterAll(ours, n, s[0] >= kInkScore) ? ours[0].fText : r[0];
 	const char* degrees = Degrees(r.data(), s.data(), (long) r.size());
-	return Sure(w, r.data(), s.data(), (long) r.size()) ? degrees != nullptr ? degrees : r[0] : Choose(w, r.data(), s.data(), (long) r.size(), ours, n);
+	if (Sure(w, r.data(), s.data(), (long) r.size())) return degrees != nullptr ? degrees : r[0];
+	const char* chosen = Choose(w, r.data(), s.data(), (long) r.size(), ours, n);
+	return Decade(chosen, room) ? room : chosen;
 }
 
 #define CHECK(x) do if (!(x)) { printf("line %d: %s\n", __LINE__, #x); return 1; } while (0)
@@ -80,6 +86,34 @@ main(int argc, char** argv)
 	{ char* g[] = { k, of, c, f }; UniChar a[] = { 120, 130, 140, 270 }; CHECK(Degrees(g, a, 4) == f && Sure(&w, g, a, 4)); a[3] = 271; CHECK(Degrees(g, a, 4) == nullptr); }
 	{ char* g[] = { all, other, right }; const UniChar a[] = { 0, 10, 20 }; CHECK(Degrees(g, a, 3) == right); CHECK(Degrees(g + 1, a, 2) == nullptr); }
 	{ char sign[] = "\xa1", none[] = ""; char* g[] = { sign, f }; const UniChar a[] = { 0, 0 }; CHECK(Degrees(g, a, 2) == nullptr); g[0] = none; CHECK(Degrees(g, a, 2) == nullptr); g[0] = of; CHECK(Degrees(g, a, 2) == nullptr); }
+	// numbers read with letters like their digits, and "Me" for "the"
+	{ char room[kNumberRoom], first[40]; const UniChar a[] = { 10, 70 };
+	  const auto number = [&](const char* one, const char* two = "?") { snprintf(first, sizeof(first), "%s", one); char other[40]; snprintf(other, sizeof(other), "%s", two); char* g[] = { first, other }; const char* n = Number(&w, g, a, 2, room); return std::string(n == nullptr ? "" : n); };
+	  CHECK(number("s-5\xa1" "F?") == "55\xa1" "F?" && number("5-5\xa1" "F") == "55\xa1" "F" && number("9O\xa1" "C.") == "90\xa1" "C." && number("90\xa1" "F") == "90\xa1" "F");
+	  for (const char* s : { "5-9\xa1" "F", "50-55\xa1" "F", "\xa1" "F", "o\xa1" "F", "90\xa1" "K", "90\xa1", "90\xa1" "Fa", "1000\xa1" "F", "x5\xa1" "F", "-5\xa1" "F", "5-\xa1" "F", "90", "", "-", "\xa1" }) CHECK(number(s).empty());
+	  CHECK(number("SOs") == "50s" && number("60s,") == "60s," && number("'8Os") == "'80s" && number("198O's.") == "1980's." && number("Gxs", "60s") == "60s");
+	  for (const char* s : { "SOS", "Sos", "sOs", "SOsa", "OOs", "0s", "65s", "'s", "s", "100s", "19850s", "50", "50s,,,,,,,,,,,,,,,,,,,,", "111111111111111111111111s" }) CHECK(number(s).empty());
+	  CHECK(number("ooo", "60s").empty()); const UniChar far[] = { 10, 71 }; char x1[] = "Gxs", x2[] = "60s"; char* g[] = { x1, x2 }; CHECK(Number(&w, g, far, 2, room) == nullptr); }
+	{ const WordLists me({ { "me", 0 }, { "the", 0 } }, {}, {}); char m[] = "Me", t[] = "xx"; char* g[] = { m, t }; const UniChar a[] = { 0, 500 };
+	  CHECK(Language(&me.fWords, "Me") != kNoWord && !Sure(&me.fWords, g, a, 2)); m[0] = 'm'; CHECK(Sure(&me.fWords, g, a, 2)); }
+	{ WholeWord g[] = { word("to", 2.6), word("a", 2.5), word("the", 2.1) }; MIsTh("me", g, 3); CHECK(Equal(g[0].fText, "to")); MIsTh("Me", g, 3);
+	  CHECK(Equal(g[0].fText, "the") && Equal(g[1].fText, "to") && Equal(g[2].fText, "a") && g[0].fScore == g[1].fScore); MIsTh("Me", g, 0); }
+	{ const WordLists me({ { "me", 0 } }, {}, {}); char m[] = "Me", t[] = "xx"; char* g[] = { m, t }; const UniChar a[] = { 0, 500 }; WholeWord o1 = word("the", 4);
+	  CHECK(Choose(&me.fWords, g, a, 2, &o1, 1) == o1.fText); o1.fScore--; CHECK(Choose(&me.fWords, g, a, 2, &o1, 1) == m); o1 = word("she", 4.5); CHECK(Choose(&me.fWords, g, a, 2, &o1, 1) == m); }
+	{ WholeWord g[] = { word("me", 2.6), word("the", 1.5) }; MIsTh("Me", g, 2); CHECK(Equal(g[0].fText, "me")); }
+	{ WholeWord g[] = { word("the", 2.6), word("The", 2.5) }; MIsTh("Me", g, 2); CHECK(Equal(g[0].fText, "the")); }
+	{ const WordLists th({ { "this", 0 }, { "mis", 0 }, { "men", 0 }, { "mat", 0 }, { "then", 0 } }, {}, {}); const SmallWords* t = &th.fWords;
+	  CHECK(MaybeTh(t, "Mis") && MaybeTh(t, "Mis.") && MaybeTh(t, "Men") && !MaybeTh(t, "Mat") && !MaybeTh(t, "mis") && !MaybeTh(t, "M") && !MaybeTh(t, "") && !MaybeTh(t, "Misisisisisisisis"));
+	  CHECK(IsTh("this", "Mis") && IsTh("This.", "Mis") && !IsTh("tis", "Mis") && !IsTh("this", "Men") && !IsTh("this", "mis") && !IsTh("th", "M") && !IsTh("", "Mis"));
+	  char m[] = "Mis", x[] = "xx"; char* g[] = { m, x }; const UniChar a[] = { 0, 500 }; CHECK(!Sure(t, g, a, 2)); WholeWord o1 = word("this", 4.4); CHECK(Choose(t, g, a, 2, &o1, 1) == o1.fText);
+	  char n[] = "Men"; g[0] = n; o1 = word("Men", 3); CHECK(!Sure(t, g, a, 2) && Choose(t, g, a, 2, &o1, 1) == n); }
+	{ char room[kNumberRoom], a1[] = "19705", a2[] = "1970s"; char* g[] = { a1, a2 }; UniChar a[] = { 0, 100 }; CHECK(Number(&w, g, a, 2, room) == a2); a[1]++; CHECK(Number(&w, g, a, 2, room) == nullptr); }
+	for (const char* s : { "19705", "17005.", "20905" }) { std::string t = s; t[4] = 's'; CHECK(IsYears(s, t.c_str())); }
+	CHECK(!IsYears("19715", "1971s") && !IsYears("16005", "1600s") && !IsYears("197055", "1970s") && !IsYears("19705", "1980s") && !IsYears("1970", "1970s") && !IsYears("", "") && !IsYears("2", "2"));
+	CHECK(IsHundred("loo!", "100!") && IsHundred("IOO", "100") && IsHundred("looo", "1000") && !IsHundred("look", "100") && !IsHundred("lo", "10") && !IsHundred("loo", "10") && !IsHundred("loo", "1000") && !IsHundred("too", "100") && !IsHundred("", ""));
+	// a frequent word stays, if ours is unsure
+	{ const WordLists now({ { "now", 0 }, { "wide", 0 } }, {}, { { "now", 3 }, { "wide", 3 } }); char n[] = "now"; char* g[] = { n }; const UniChar a[] = { 400 }; WholeWord o1 = word("wide", -.1);
+	  CHECK(Choose(&now.fWords, g, a, 1, &o1, 1) == n); o1.fScore = 0; CHECK(Choose(&now.fWords, g, a, 1, &o1, 1) == o1.fText); }
 	// odd endings
 	for (const char* s : { "", ".", "a", "a.", "a...", "a?!", "a??", "a!?!", "a.\"", "a,\"", "a?'", "a\".", "a\";", "a'\"", "don't", "a.)", "a).", ".com", "it's?", "\"" }) CHECK(!OddEnding(s));
 	for (const char* s : { "a;\"", "a,?", "a?.", "a,.", "a.;", "a:.", "a;;", "a:'", "a,.\"", "a\",?" }) CHECK(OddEnding(s));

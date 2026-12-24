@@ -250,17 +250,19 @@ Better(Join* join, Word self, char** words, UniChar* scores, Word strokes, Word 
 	bool letters = false;
 	for (const char* p = words[0]; *p != 0; p++) letters = letters || IsLetter(*p) || (Byte) *p >= 128;
 	const bool ink = scores[0] >= kInkScore, after = ink || !letters;
-	if (!after && Sure(&join->fWords, words, scores, (long) count))
+	WholeWord& cut = ours[kOurs];
+	const char* number = ink ? nullptr : Number(&join->fWords, words, scores, (long) count, cut.fText);
+	if (number != nullptr || (!after && Sure(&join->fWords, words, scores, (long) count)))
 	{
 		told->fWhat = kSure;
-		const char* degrees = Degrees(words, scores, (long) count);
-		if (degrees == nullptr) return 0;
-		Tell(told->fChosen, degrees);
+		if (number == nullptr) number = Degrees(words, scores, (long) count);
+		if (number == nullptr || Equal(number, words[0])) return 0;
+		Tell(told->fChosen, number);
 		told->fWhat = kChanged;
-		return InOrder(degrees, nullptr, words, scores, count, list, with);
+		return InOrder(number, nullptr, words, scores, count, list, with);
 	}
 	const Word start = Rom<Word>(kTicks);
-	WholeWord& cut = ours[kOurs]; cut.fText[0] = 0;
+	cut.fText[0] = 0;
 	const long n = *read = ReadStrokes(join, self, strokes, words[0], ours, &cut, &told->fWhat);
 	told->fStrokes += (Rom<Word>(kTicks) - start) << 16;
 	if (n < 1)
@@ -275,6 +277,7 @@ Better(Join* join, Word self, char** words, UniChar* scores, Word strokes, Word 
 		return m;
 	}
 	Settle(ours, n);
+	MIsTh(words[0], ours, n);
 	if (after)
 	{
 		Tell(told->fOurs, ours[0].fText);
@@ -288,6 +291,7 @@ Better(Join* join, Word self, char** words, UniChar* scores, Word strokes, Word 
 		return m;
 	}
 	const char* chosen = Choose(&join->fWords, words, scores, (long) count, ours, n);
+	if (Decade(chosen, cut.fText)) chosen = cut.fText;		// ("SOs" is no word)
 	Tell(told->fOurs, ours[0].fText); Tell(told->fChosen, chosen);
 	told->fWhat = Equal(chosen, words[0]) ? kAgreed : kChanged;
 	return InOrder(chosen, ours[0].fText, words, scores, count, list, with);

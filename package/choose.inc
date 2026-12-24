@@ -52,12 +52,31 @@ Value(const SmallWords* w, const char* s, int32_t score, const WholeWord* ours, 
 	return ((score * 10486) >> 10) - ((kLanguage * Language(w, s)) >> 10) + ((kInk * far) >> 10);
 }
 
+// t and h joined are easily an M to Rosetta, however sure: "Me" was "the" 60 times of 60, and so with "Mis", "Mat", "Mey", "Mink" ==> whether `s` is
+// `rosettas` with th or Th for its M, but for marks
+static bool
+IsTh(const char* s, const char* rosettas)
+{
+	return rosettas[0] == 'M' && IsLetter(rosettas[1]) && Lower(s[0]) == 't' && s[1] == 'h' && SameWord(s + 2, rosettas + 1);
+}
+
+static bool
+MaybeTh(const SmallWords* w, const char* rosettas)
+{
+	const long n = Size(rosettas);
+	if (rosettas[0] != 'M' || n < 2 || n > 12) return false;
+	char th[16] = "th";
+	for (long i = 1; i <= n; i++) th[i + 1] = rosettas[i];
+	return Language(w, th) != kNoWord;
+}
+
 // Rosetta's word needs no asking: a listed one, likely, and no other word near it (a gap of 120 let "Re" for "the" through, with "Be" 132 after),
 // or one with a degree sign, which ours cannot write ("°F"; "°f" may be "of")
 enum { kSureScore = 100, kSureGap = 150, kDegree = 0xa1 };
 static bool
 Sure(const SmallWords* w, char** words, const UniChar* scores, long count)
 {
+	if (MaybeTh(w, words[0])) return false;
 	bool degree = false, small = false;
 	for (const char* p = words[0]; *p != 0; p++) degree = degree || (Byte) *p == kDegree, small = small || (*p >= 'a' && *p <= 'z');
 	if (degree && !small) return true;
@@ -112,6 +131,92 @@ Degrees(char** words, const UniChar* scores, long count)
 	return nullptr;
 }
 
+// Numbers Rosetta misreads, or that would lose to a word: a decade ("60s", "'50s", "1980s") read with letters like its digits ("SOs"), and degrees
+// with such letters or with the bar of a 5 as a hyphen ("s-5\xa1F?") ==> the number, in `room` (of kNumberRoom); nullptr for none
+// Or one read with digits alone: "19705" for "1970s", "loo!" for "100!", if Rosetta has the right one near.
+enum { kNumberGap = 60, kYearsGap = 100, kNumberRoom = 16 };
+static char
+Digit(char c)			// 0: like none
+{
+	if (c >= '0' && c <= '9') return c;
+	for (const char* p = "S5s5O0o0I1l1Z2z2G6B8"; *p != 0; p += 2) if (*p == c) return p[1];
+	return 0;
+}
+
+static bool
+OnlyMarks(const char* s)	{ while (IsMark(*s)) s++; return *s == 0; }
+
+static bool
+Decade(const char* s, char* room)
+{
+	long n = 0, digits = 0;
+	if (*s == '\'') room[n++] = *s++;
+	for (; Digit(*s) != 0 && *s != 's' && *s != 'o' && *s != 'l' && *s != 'z' && digits < 5; digits++) room[n++] = Digit(*s++);
+	if ((digits != 2 && digits != 4) || room[n - 1] != '0' || room[n - 2] == '0') return false;
+	if (*s == '\'') room[n++] = *s++;
+	if (*s != 's' || !OnlyMarks(s + 1) || Size(s) >= kNumberRoom - n) return false;
+	while ((room[n++] = *s++) != 0) {}
+	return true;
+}
+
+static bool
+Temperature(const char* s, char* room)
+{
+	long n = 0; bool digit = false;
+	for (; *s != 0 && (Byte) *s != kDegree; s++)
+	{
+		if (Digit(*s) == 0 || n == 3) return false;
+		digit = digit || Digit(*s) == *s; room[n++] = Digit(*s);
+		if (s[1] == '-' && room[n - 1] == '5' && (*s != '5' || (n == 1 && s[2] == '5' && (Byte) s[3] == kDegree))) s++;
+	}
+	if (!digit || *s == 0 || (s[1] != 'C' && s[1] != 'F') || !OnlyMarks(s + 2) || Size(s) >= kNumberRoom - n) return false;
+	while ((room[n++] = *s++) != 0) {}
+	return true;
+}
+
+static bool
+IsYears(const char* number, const char* s)		// "19705" and "1970s", 1700 to 2099
+{
+	const bool century = (number[0] == '1' && number[1] >= '7' && number[1] <= '9') || (number[0] == '2' && number[1] == '0');
+	if (!century || number[2] < '0' || number[2] > '9' || number[3] != '0' || number[4] != '5' || !OnlyMarks(number + 5)) return false;
+	for (long i = 0; i < 4; i++) if (s[i] != number[i]) return false;
+	return s[4] == 's' && OnlyMarks(s + 5);
+}
+
+static bool
+IsHundred(const char* letters, const char* s)	// "loo!" and "100!": an l or I, then o's, and as many digits
+{
+	if ((letters[0] != 'l' && letters[0] != 'I') || Lower(letters[1]) != 'o' || Lower(letters[2]) != 'o' || *s != '1') return false;
+	for (letters++, s++; Lower(*letters) == 'o'; letters++, s++) if (*s != '0') return false;
+	return OnlyMarks(letters) && OnlyMarks(s);
+}
+
+static const char*
+Number(const SmallWords* w, char** words, const UniChar* scores, long count, char* room)
+{
+	if (Temperature(words[0], room)) return room;
+	for (long i = 1; i < count; i++)
+		if ((scores[i] <= scores[0] + kYearsGap && IsYears(words[0], words[i])) || (scores[i] <= scores[0] + kNumberGap && IsHundred(words[0], words[i]))) return words[i];
+	for (long i = 0; i < count; i++)
+		if (scores[i] <= scores[0] + kNumberGap && Decade(words[i], room)) return i == 0 || Language(w, words[0]) == kNoWord ? room : nullptr;
+	return nullptr;
+}
+
+// Rosetta's "Me" is "the" if ours has that near its best ("to", say): then it goes first
+enum { kThGap = 65536, kSureTh = 4 * 65536 };
+static void
+MIsTh(const char* rosettas, WholeWord* ours, long count)
+{
+	for (long i = 0; i < count && ours[i].fScore >= ours[0].fScore - kThGap; i++)
+		if (IsTh(ours[i].fText, rosettas))
+		{
+			WholeWord th = ours[i]; th.fScore = ours[0].fScore;
+			for (; i > 0; i--) ours[i] = ours[i - 1];
+			ours[0] = th;
+			return;
+		}
+}
+
 static const char*
 Choose(const SmallWords* w, char** words, const UniChar* scores, long count, const WholeWord* ours, long ourCount)
 {
@@ -121,12 +226,14 @@ Choose(const SmallWords* w, char** words, const UniChar* scores, long count, con
 		for (const char* p = ours[0].fText; *p != 0; p++) letters += IsLetter(*p);
 		if (ours[0].fScore >> 6 < kUnsureLetter * letters) ourCount = 0;
 	}
+	if (ourCount > 0 && ours[0].fScore >= kSureTh && IsTh(ours[0].fText, words[0])) return ours[0].fText;		// (however sure Rosetta is)
 	const char* best = words[0]; int32_t least = 0;
 	for (long i = 0; i < count; i++)
 	{
 		const int32_t v = Value(w, words[i], scores[i], ours, ourCount);
 		if (i == 0 || v < least) least = v, best = words[i];
 	}
+	if (ourCount > 0 && ours[0].fScore < 0 && Language(w, words[0]) > kListed) ourCount = 0;		// (a frequent word stays, if ours is unsure: "now" was made "wide")
 	for (long i = 0; i < ourCount; i++)
 	{
 		bool said = false;
