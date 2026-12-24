@@ -121,6 +121,8 @@ On 24 December we also tried it on writers it had never practised on, two who pr
 |---|---|---|---|---|
 | Four other writers | 1,801 | 61% | 83% | **87%** |
 
+This is the small reader, in the package. The full-size one, in newton-re, has practised the same numbers and uses the same rules since, and gets 90% of these words right together with Rosetta.
+
 Decades such as 1980s gained most. Short ones such as '05 are still often misread.
 
 **Please read these numbers with care:**

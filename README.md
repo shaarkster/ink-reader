@@ -17,8 +17,10 @@ help Rosetta, the Apple Newton's own handwriting reader.
 | Used by | newton-re, built in | the package for Newtons |
 | Can learn the writer's hand | yes | no |
 
-They read about equally well. One is to take the other's place later: the
-small one, if it is fast enough everywhere. New work goes into it where it can.
+They read about equally well, and share what is known of Rosetta's mistakes
+and their own (`package/rules.inc`, `package/cut.inc`). One is to take the
+other's place later: the small one, if it is fast enough everywhere. New work
+goes into it where it can.
 
 ## What is not here
 

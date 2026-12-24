@@ -43,7 +43,9 @@ changed.
 - Rosetta hands each word's guesses over through one pointer. `Hook`
   (`join.cpp`) goes in there: guesses in, the better order out.
 - `choose.inc` picks the word, from Rosetta's scores, the ink reader's, and
-  how common a word is.
+  how common a word is. What is known of the mistakes of both, the rules
+  below, is in `rules.inc`, and `cut.inc` cuts words Rosetta joined: newton-re
+  uses these two files as well, with the full-size reader.
 - Rosetta is not questioned when its word is listed, has the best score there
   is, and no other is near it. (With a score up to 100 let through, 14 of
   1,900 words went wrong for it.)
@@ -61,10 +63,15 @@ changed.
   words none that was right was lost.
 - What Rosetta leaves as ink, or takes for a number, becomes the ink reader's
   word only if that is sure of it: four letters and a chance of e^-4, or two
-  letters and e^4.25. Of 36 drawings and 400 numbers none passed.
+  letters and e^4.25. Of 36 drawings and 400 numbers none passed. A number
+  Rosetta itself hardly believes (a score of 400 or worse, `#00.` for "too.")
+  gives way to three letters and e^-4. Of 757 first guesses without a letter
+  no right one was lost.
 - Words Rosetta took for one are cut at the gaps ("water on"), if Rosetta's guess is
-  no listed word, the ink reader reads the whole very badly (under e^-8) and
+  no listed word, the ink reader reads the whole badly (under e^-4.5) and
   every piece well (over e^1, two letters or more). So "a" and "I" are not cut off.
+  Of 3,756 single words 2 were cut, both misread before; of 728 numbers and
+  360 drawings none.
 - Where Rosetta's first guess has a degree sign it stands: the ink reader has none.
 - The reader counts again only what changed by more than 1/32 since the move
   before (`STILL`). Of 226 words, right alone / with Rosetta: exact 214 / 213,

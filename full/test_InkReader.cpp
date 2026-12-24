@@ -57,6 +57,27 @@ TinyModel()
 	return s;
 }
 
+// Four letters: "2" for a stroke to the right, "0" for one down, and for one up
+// "5" or, a little less likely, "s".  The forwards cell goes by the move to the
+// right, the backwards one by the move down; between the strokes neither does.
+static std::string
+FigureModel()
+{
+	std::string s = "NINK";
+	for (uint32_t v : { 1u, 4u, 1u, 1u, 3u })
+		PutLong(s, v);
+	s += "20s5";
+	static const float right[] = { 0, 0, 30, 0,  0, 0, 0, 0,  -60, 0, 0, 0,  0, 0, 0, 0,  20, -20, 0, 20 };
+	static const float down[] = { 0, 0, 0, 0,  0, 0, 30, 0,  -60, 0, 0, 0,  0, 0, 0, 0,  20, -20, 0, 20 };
+	for (const float* cell : { right, down })
+		for (int i = 0; i < 20; i++)
+			PutFloat(s, cell[i]);
+	static const float out[] = { 0, 60, 0, 0, 0,  0, 0, 60, -60, -60,  0, -30, -30, -30, -29.98f };	// none, 2, 0, s, 5
+	for (float v : out)
+		PutFloat(s, v);
+	return s;
+}
+
 static std::string
 File(const char* name, const std::string& bytes)
 {
@@ -130,6 +151,25 @@ Teach(InkReaderModel* model, const char* text, long strokes, long times)
 	for (long i = 0; i < times; i++)
 		learnt += LearnInkWord(model, points.data(), counts.data(), strokes, text);
 	return learnt;
+}
+
+// "205" or "20s", as the last stroke may be either: a decade
+static void
+TestDecade()
+{
+	InkReaderModel* model = LoadInkReaderModel(File("figures.bin", FigureModel()).c_str());
+	InkReaderWords* words = LoadInkReaderWords(File("figures.tsv", "o\n\t1\n").c_str());
+	EXPECT(model != nullptr && words != nullptr);
+	if (model == nullptr || words == nullptr)
+		return;
+	const InkReaderPoint points[] = { {0, 0}, {20, 0}, {30, 0}, {30, 20}, {40, 20}, {40, 0} };
+	const long counts[] = { 2, 2, 2 };
+	InkReaderWord out[5];
+	EXPECT(ReadInk(model, nullptr, points, counts, 3, out, 5) > 0 && strcmp(out[0].fText, "205") == 0);		// as it is written
+	EXPECT(ReadInk(model, words, points, counts, 3, out, 5) > 0 && strcmp(out[0].fText, "20s") == 0);
+	EXPECT(ReadInk(model, words, points + 2, counts, 2, out, 5) > 0 && strcmp(out[0].fText, "05") == 0);		// "0s" is none
+	FreeInkReaderWords(words);
+	FreeInkReaderModel(model);
 }
 
 static std::string
@@ -275,6 +315,7 @@ main(int argc, char** argv)
 	EXPECT(WordsLoad(std::string(67, 'o') + "\n\t1\n"));
 	EXPECT(!WordsLoad(std::string(68, 'o') + "\n\t1\n") && !WordsLoad(std::string(5000, 'o') + "\n\t1\n"));
 
+	TestDecade();
 	TestLearning(tiny);
 	FreeInkReaderModel(model);
 	printf(failures == 0 ? "test_InkReader: all passed\n" : "test_InkReader: FAILED\n");
