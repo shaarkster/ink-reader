@@ -28,7 +28,7 @@ from .objects import Array, Binary, Magic, Symbol, Word
 # Programmer's Guide's interface files; add to them as they are needed
 MAGIC = {"defRotateFunc": 588, "fontSystem10": 87, "fontSystem10Bold": 88, "protoApp": 157, "protoCheckbox": 164,
          "protoFloatNGo": 180, "protoFrameFormat": 52, "protoInfoButton": 478, "protoLabelInputLine": 189,
-         "protoLabelPicker": 190, "protoRoutingSlip": 209, "protoStaticText": 218, "protoStatus": 219,
+         "protoLabelPicker": 190, "protoPrefsRollItem": 385, "protoRoutingSlip": 209, "protoStaticText": 218, "protoStatus": 219,
          "protoTextButton": 226, "protoTitle": 229, "protoUpDownScroller": 656, "routeDuplicateIcon": 292}
 CONSTANTS = {"vVisible": 1, "vReadOnly": 2, "vClickable": 512, "vStrokesAllowed": 1024, "vGesturesAllowed": 2048,
              "vNumbersAllowed": 8192, "vjRightH": 1, "vjCenterH": 2, "vjFullH": 3, "vjCenterV": 4,

@@ -18,9 +18,9 @@ This project brings the Newton's software to modern devices, such as e-ink table
 
 - It finds joined-up letters difficult.
 - It sometimes gives up on a word and leaves it as a drawing.
-- It is hard to improve, because the tools Apple used to teach it are not part of what we have.
+- It is hard to improve, because the tools Apple used to teach it are not available.
 
-We wanted a reader that we understand, can keep improving, and can share.
+The aim was a reader that can be understood, improved and shared.
 
 ## The ideas behind it
 
@@ -28,13 +28,13 @@ We wanted a reader that we understand, can keep improving, and can share.
 - **Learn from examples.** Nobody wrote rules such as "an *a* is a circle with a tail". A small *neural network*, a program that learns by practising, was shown a great many handwritten words until it could read new ones.
 - **Read the whole word at once.** It does not cut a word into separate letters first. This helps when letters touch or join.
 - **Use a word list.** If a letter is unclear, real words are more likely than nonsense. A messy "hcllo" is probably "hello".
-- **Make plenty of practice.** We built practice words from handwriting that many people had shared for free use. Then we slanted, stretched and squeezed them, because nobody writes a word the same way twice.
+- **Make plenty of practice.** Practice words were built from handwriting that many people had shared for free use, then slanted, stretched and squeezed, because nobody writes a word the same way twice.
 - **Get to know the writer.** A little practice on one person's own handwriting makes it better at reading that person.
-- **Test honestly.** We score it on pages it has never seen. Many ideas sounded good and did not help, so we left them out.
+- **Test honestly.** The ink reader is scored on pages it has never seen. Many ideas sounded good and did not help, so they were left out.
 
 ## Working together: Rosetta + Ink
 
-Today the ink reader works best as Rosetta's partner. We call the pair **Rosetta + Ink**.
+Today the ink reader works best as Rosetta's partner. The pair is called **Rosetta + Ink**.
 
 ![You write a word. Rosetta and the ink reader each read it, and the chooser picks the best answer.](about-the-ink-reader.svg)
 
@@ -52,7 +52,7 @@ This was **one person's handwriting**, and the ink reader had already practised 
 
 ## The hope: replacing Rosetta
 
-We hope the ink reader can one day do the whole job by itself. It already reads most words well, but Rosetta still does things that the ink reader must learn:
+The long-term goal is for the ink reader to do the whole job by itself. It already reads most words well, but Rosetta still does things that the ink reader must learn:
 
 - decide where one word ends and the next begins;
 - tell writing from drawing;
@@ -63,14 +63,14 @@ Until then, the two stay together.
 
 ## The big test: a real Newton
 
-We also plan to find out whether the ink reader can replace Rosetta on a real **Apple MessagePad 2100**, a Newton from 1997.
+Another goal is to find out whether the ink reader can replace Rosetta on a real **Apple MessagePad 2100**, a Newton from 1997.
 
 That is a challenge, because the MessagePad has far less speed and memory than a modern phone. So far:
 
 - **Rosetta + Ink works in Einstein**, a program that imitates a Newton on a modern computer or tablet.
-- **A much smaller ink reader has been tried out.** It takes about an eighth of a megabyte, because it uses the word lists already in the Newton, and in our tests it read about as well as the full one.
+- **A much smaller ink reader has been tried out.** It takes about 140 KB, because it uses the word lists already in the Newton, and in tests it read about as well as the full one.
 
-What we do not know yet is whether it would be fast enough. Only a test on a real MessagePad can tell us. It may not work, but we would love to see a Newton from 1997 learn to read better.
+It is not yet known whether it would be fast enough. Only a test on a real MessagePad can tell. It may not work, but if it does, a Newton from 1997 will have learned to read better.
 
 ## Thanks
 

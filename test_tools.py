@@ -88,6 +88,31 @@ class Log(unittest.TestCase):
                 read_log.records(good[:4 * i] + struct.pack('>I', v) + good[4 * i + 4:])
         self.assertEqual(read_log.records(good[:-1]), [])
 
+    NOTE = ('Ink Reader words (2)\nink-reader-words 1\nTake out what is private.\nb 0 1 2 3 4\nw caf&#233;\nm R&#38;D\nn 1 7 3 2 30\n'
+            'r 147 tke\ni -65536 caf&#233;\ns 80 40 A!@^\ns -8 0 \nw a b\nn 2 7 2 1 0\ns 0 0 "@??\n+ !?~AA\nend\n')
+
+    def test_a_note(self):
+        first, second = [(7, 1, 3, 2, 30, 'caf\u00e9', [('tke', 147)], [('caf\u00e9', -65536)], tuple(self.POINTS), 'R&D')], [
+            (7, 2, 2, 1, 0, 'a b', [], [], (0x80000000,), '')]
+        whole = self.NOTE.replace('"@??\n+ !?~AA', '')
+        for text in (whole, whole.replace('\n', '\r'), 'Hello,\n> ' + whole.replace('\n', '\n> ')):
+            self.assertEqual(read_log.noted(text), (first + second, 0))
+        self.assertEqual(read_log.noted(whole + whole), ((first + second) * 2, 0))
+        self.assertEqual(read_log.noted(self.NOTE)[1], 1)            # (an odd number of differences)
+        self.assertEqual(read_log.moves('"@??!@N!?~A'), [(2048, -40), (-32, 1)])
+
+    def test_which(self):
+        note = self.NOTE.replace('m R', 'm WORD').encode()
+        self.assertEqual(read_log.read(note), read_log.noted(note.decode()))
+        self.assertEqual(read_log.read(self.record(1, 7)), ([read_log.records(self.record(1, 7))[0] + (None,)], 0))
+        self.assertEqual(read_log.read(b''), ([], 0))
+
+    def test_a_damaged_note(self):
+        for i in range(len(self.NOTE)):
+            read_log.noted(self.NOTE[:i])
+            for c in ' \n"!~\u00e9':
+                read_log.noted(self.NOTE[:i] + c + self.NOTE[i + 1:])
+
 
 class Words(unittest.TestCase):
     def run_full(self, *a):

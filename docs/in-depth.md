@@ -10,22 +10,22 @@ It describes the ink reader as it was on 22 December 2026.
 
 - The ink reader turns handwritten words into typed text, on the device, with no internet connection.
 - It is a small neural network with a word list. The network takes about 1 MB.
-- It works beside **Rosetta**, the Newton's own reader of printed handwriting. We call the pair **Rosetta + Ink**.
-- In our latest test of 226 words, Rosetta alone read 152 correctly and the pair read 212. All of them were one person's handwriting.
-- We hope it can replace Rosetta one day, perhaps even on a real Newton from 1997.
+- It works beside **Rosetta**, the Newton's own reader of printed handwriting. The pair is called **Rosetta + Ink**.
+- In the 22 December test of 226 words, Rosetta alone read 152 correctly and the pair read 212. All of them were one person's handwriting.
+- The hope is that it can replace Rosetta one day, perhaps even on a real Newton from 1997.
 - It was written by the owner of this project working with **Claude Code**, Anthropic's AI programming assistant. The owner chose the goals, made the decisions, offered many of the ideas and wrote the test pages. Claude Code wrote the programs, ran the training and did the measuring.
 
 ## How it began
 
 This project rebuilds the software of the Apple Newton so that it can run on modern devices. Rosetta was rebuilt with it. It reads careful printing well, but it struggles when letters join, and it leaves some words as ink.
 
-In December 2026 we asked whether a small reader of our own could do better.
+In December 2026 the question was asked whether a small, new reader could do better.
 
 | Date | What happened |
 |---|---|
 | 15 December | The first network is trained. With a word list it reads 130 of 154 test words. Rosetta reads 128. |
 | 17 December | It runs inside the Newton software, first on a reMarkable tablet. Rosetta + Ink begins. |
-| 20 December | We start again with free training data, because the first set, BRUSH, did not allow commercial use. |
+| 20 December | Training starts again with free data, because the first set, BRUSH, did not allow commercial use. |
 | 21 December | Real joined-up handwriting is added to the training. The free version now reads as well as the BRUSH one. |
 | 22 December | Rosetta + Ink works as an add-on package in Einstein, with Apple's original Newton software. |
 
@@ -49,11 +49,11 @@ The network has three layers of a type called *bidirectional LSTM*, with 64 cell
 
 A network learns by practice. It is shown a handwritten word, makes a guess, is told the right answer, and changes its numbers slightly. This is repeated hundreds of thousands of times.
 
-**Practice words made from real letters.** Free collections of whole handwritten words are rare. So we took single letters written by 60 people and put them together into words from everyday sentences.
+**Practice words made from real letters.** Free collections of whole handwritten words are rare. So single letters written by 60 people were put together into words from everyday sentences.
 
 **"Fuzzing".** Nobody writes a word the same way twice, so each practice word is changed at random. It may be slanted, stretched or bent, its letters may join, or it may get tighter towards the end, as if the writer were running out of room. This was the owner's idea, and it made the largest difference of all. With fuzzing, a network that had never seen the owner's writing read 571 of 659 words. Without it, the score was 388.
 
-**Real joined-up writing.** Next we added words from PluColl, a collection of real handwriting made in 1994. On 231 test words, a network that did not know the owner's writing went from 188 right to 207.
+**Real joined-up writing.** Next came words from PluColl, a collection of real handwriting made in 1994. On 231 test words, a network that did not know the owner's writing went from 188 right to 207.
 
 **Practice on one person.** Finally the network practised on four sessions of the owner's own writing. That raised the same score from 207 to 221. The version on the owner's tablets is this one.
 
@@ -77,9 +77,9 @@ The other guesses are kept, so you can still pick a different word if the choice
 
 Very little here is brand new. Most of it builds on work by other people, some of it decades old.
 
-| Idea | Where it came from | What we did with it |
+| Idea | Where it came from | What was done with it |
 |---|---|---|
-| Follow the pen's path with a two-way network trained on whole words | Research on LSTM (1997) and CTC (2006), and Google's handwriting work (Carbune and others, 2019) | This is the heart of the ink reader. Google's paper told us that a network of this size could be enough. |
+| Follow the pen's path with a two-way network trained on whole words | Research on LSTM (1997) and CTC (2006), and Google's handwriting work (Carbune and others, 2019) | This is the heart of the ink reader. Google's paper showed that a network of this size could be enough. |
 | Use a word list, and learn the user's writing | Common in handwriting research, and in Apple's own print recognizer (Yaeger, Webb and Lyon, 1998) | The word list is in use. Learning one writer's hand works. |
 | Let different readers vote | Handwriting research from the 2000s (Liwicki, Bunke and others) | Became Rosetta + Ink. |
 | Learn from the writer while they write | Platt and Matic, 1996 | Built as an option. It changes only a small part of the network. |
@@ -90,14 +90,14 @@ Very little here is brand new. Most of it builds on work by other people, some o
 
 ## What did not work
 
-We test ideas on writing the network has not learned from, and drop the ones that do not help. These are some of them:
+Ideas are tested on writing the network has not learned from, and the ones that do not help are dropped. These are some of them:
 
 - **Another collection of handwriting (ISGL).** It made the reader worse. Its writing was mostly short, separate words and letters.
 - **More of the owner's writing.** After four sessions, more of the same gave no clear gain.
 - **Reading a word several times** at different slants and taking a vote. It gave at most 2 more words in 231, for 3 to 7 times the work.
 - **Averaging several networks into one.** It was never better than the best one.
 - **Telling the network how high each letter sits on the line.** It read slightly worse.
-- **A random network where only the last step learns.** This was our wild card. It read 107 of 278 words, against 250 for the normal one.
+- **A random network where only the last step learns.** This was the wild card. It read 107 of 278 words, against 250 for the normal one.
 
 One wild card did succeed: the network with weights of only -1, 0 and 1. It read as well as the full one on the owner's writing, at about a third of the size.
 
@@ -111,17 +111,17 @@ These are the three newest tests on writing the ink reader had not learned from.
 | The same passage, Boox, 21 December | 190 | 155 | 174 | **179** |
 | New text, Boox, 22 December | 226 | 152 | 207 | **212** |
 
-The first two used the earlier BRUSH version. When we compared the two versions on 278 words of that passage, they came out level: 261 for the BRUSH version and 260 for the free one.
+The first two used the earlier BRUSH version. Compared on 278 words of that passage, the two versions came out level: 261 for the BRUSH version and 260 for the free one.
 
-On the Boox passage we also tried MyScript, the commercial reader built into that tablet. It read 181 words, against 179 for Rosetta + Ink. That is too close to call.
+MyScript, the commercial reader built into the Boox, was also tried on the Boox passage. It read 181 words, against 179 for Rosetta + Ink. That is too close to call.
 
-On 24 December we also tried it on writers it had never practised on, two who print and two who write joined-up, kept back until every choice was made:
+On 24 December it was also tried on writers it had never practised on, two who print and two who write joined-up, kept back until every choice was made:
 
 | Test | Words | Rosetta | Rosetta + Ink before | Rosetta + Ink now |
 |---|---|---|---|---|
 | Four other writers | 1,801 | 61% | 83% | **87%** |
 
-This is the small reader, in the package. The full-size one, in newton-re, has practised the same numbers and uses the same rules since, and gets 90% of these words right together with Rosetta.
+This is the small reader, in the package. The full-size one, built into newton-re (a rebuilt version of the Newton software), has practised the same numbers and uses the same rules since, and gets 90% of these words right together with Rosetta.
 
 Decades such as 1980s gained most. Short ones such as '05 are still often misread.
 
@@ -133,13 +133,13 @@ Decades such as 1980s gained most. Short ones such as '05 are still often misrea
 
 ## Device by device
 
-| Device | What we tried | How it worked out |
+| Device | What was tried | How it worked out |
 |---|---|---|
 | **Linux laptop** | Development, training and most tests | Works well. A word takes about 10 milliseconds. |
 | **reMarkable Paper Pro Move** | Everyday writing, full test passages | Works well. A word takes about 66 milliseconds. |
 | **Boox Note Mini C** | Everyday writing, passages, drawings, learning, words left as ink | Works well. A word usually takes about 31 milliseconds. |
 | **Einstein on the laptop** | Rosetta + Ink as a package, with Apple's original software | Works. 210 of 226 words, against 160 for Rosetta alone. |
-| **Einstein on the Boox** | The same package, with a real pen | Works, after we fixed a problem with palm rejection. The ink appears a little late. |
+| **Einstein on the Boox** | The same package, with a real pen | Works, after a problem with palm rejection was fixed. The ink appears a little late. |
 | **LilyGO T-Deck Pro** | The Newton software runs on it | The ink reader has not been tried there yet. |
 | **Apple MessagePad 2100** | Nothing yet | Planned. |
 
@@ -149,19 +149,19 @@ This small e-ink tablet was the first device to run the ink reader. The reading 
 
 ### Boox Note Mini C
 
-This Android e-ink tablet has had the most varied testing. A page of doodles showed that drawings stay drawings. We also tried learning while you write: over about 200 words it corrected some capitals but did not read more words overall, so we left it switched off. The ink reader's rescue of words left as ink worked here on "tomorrow".
+This Android e-ink tablet has had the most varied testing. A page of doodles showed that drawings stay drawings. Learning while you write was also tried: over about 200 words it corrected some capitals but did not read more words overall, so it was left switched off. The ink reader's rescue of words left as ink worked here on "tomorrow".
 
 ### Einstein
 
-[Einstein](https://github.com/pguyot/Einstein) is a program that imitates a Newton and runs Apple's original software. Here the smaller version of the ink reader is added as an ordinary Newton package of about 126 KB, and you can switch it on and off.
+[Einstein](https://github.com/pguyot/Einstein) is a program that imitates a Newton and runs Apple's original software. Here the smaller version of the ink reader is added as an ordinary Newton package of about 140 KB, and you can switch it on and off.
 
 On the laptop, a script "wrote" 226 of the owner's words at normal speed. The package corrected about 50 of Rosetta's words and made none worse. When it checks a word, that typically takes 0.8 seconds. It skips the check when Rosetta is clearly right.
 
-On the Boox, Einstein first took the owner's resting hand for a pen. We corrected that in our own copy. The remaining problem is that the ink appears a little late, which has nothing to do with the ink reader.
+On the Boox, Einstein first took the owner's resting hand for a pen. That is corrected in the project's own copy of Einstein. The remaining problem is that the ink appears a little late, which has nothing to do with the ink reader.
 
 ### LilyGO T-Deck Pro
 
-This pocket device has a small e-ink touchscreen and a keyboard. The Newton software runs on it. You write with a finger, so single-stroke letters may suit it better than whole words. Its processor is much weaker than a tablet's, and we have not measured how long the ink reader would take.
+This pocket device has a small e-ink touchscreen and a keyboard. The Newton software runs on it. You write with a finger, so single-stroke letters may suit it better than whole words. Its processor is much weaker than a tablet's, and how long the ink reader would take has not been measured.
 
 ### Apple MessagePad 2100
 
@@ -173,9 +173,9 @@ This is the big test, on a real Newton from 1997. The smaller ink reader was mad
 | Words right, of 278 | 260 | 259 |
 | Needs decimal arithmetic | yes | no, whole numbers only |
 
-The small version uses the word lists in the Newton's own ROM, so its package is only about 126 KB. It uses about 145 KB of memory while reading. The MessagePad's processor has no hardware for decimal numbers, so doing everything in whole numbers matters.
+The small version uses the word lists in the Newton's own ROM, so its package is only about 140 KB. It uses about 145 KB of memory while reading. The MessagePad's processor has no hardware for decimal numbers, so doing everything in whole numbers matters.
 
-From counting the work involved, we estimate at least half a second for a word. That is a guess until we can measure it. We also have to check that the owner's MessagePad has the same version of Apple's software that the package was made for.
+From counting the work involved, a word should take at least half a second. That is a guess until it can be measured. It also has to be checked that the owner's MessagePad has the same version of Apple's software that the package was made for.
 
 ## Limits
 
@@ -189,9 +189,9 @@ From counting the work involved, we estimate at least half a second for a word. 
 ## Privacy
 
 - Your handwriting is read on the device and is not sent anywhere.
-- Passwords are never shown to the ink reader in our Newton software. The Einstein package cannot recognize password fields yet.
+- Passwords are never shown to the ink reader in newton-re. The Einstein package cannot recognize password fields yet.
 - If you switch on learning, it saves only the changed numbers, not your writing or your words. You can erase them with "Forget my handwriting".
-- Handwriting is saved in a log only if you switch on the logging made for testing.
+- Handwriting is saved in a log only if you switch on the logging made for testing. The package can copy words you choose from it into a note; sending that note is up to you.
 
 ## What comes next
 
@@ -199,20 +199,20 @@ From counting the work involved, we estimate at least half a second for a word. 
 2. **Checking letter sizes after reading,** to tell C from c and o from 0. Apple's recognizer did this.
 3. **Comparing new words with your own earlier ones.** This idea goes back to the early 1980s.
 4. **Finding the words itself,** and telling writing from drawing. This is the biggest step towards replacing Rosetta.
-5. **Testing with other people.** We have made a small Newton app, the [Writing Collector](https://github.com/shaarkster/writing-collector), which people could use to give samples of their writing.
+5. **Testing with other people.** A small Newton app, the [Writing Collector](https://github.com/shaarkster/writing-collector), has been made, which people could use to give samples of their writing.
 6. **Trying it on a real MessagePad 2100.**
 
-We do not know yet whether the ink reader can replace Rosetta completely. If it can, the Newton will have a reader that can still be improved. If it cannot, the two already make a good pair.
+It is not yet known whether the ink reader can replace Rosetta completely. If it can, the Newton will have a reader that can still be improved. If it cannot, the two already make a good pair.
 
 ## Credits and sources
 
-**Handwriting and text the ink reader learned from.** We changed the samples, as described under "Fuzzing".
+**Handwriting and text the ink reader learned from.** The samples were changed, as described under "Fuzzing".
 
 - **UJI Pen Characters, version 2**: Prat, Castro, Llorens, Marzal and Vilar. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). https://doi.org/10.24432/C58G7V
 - **PluColl**: Lambert Schomaker. CC BY 4.0. https://zenodo.org/records/7894283
 - **Tatoeba**, English sentences: CC BY 2.0 FR. https://tatoeba.org
 
-The word list in our Newton software comes from the Newton's own word lists. The package holds no copy: it reads them in the Newton's ROM.
+The word list in newton-re comes from the Newton's own word lists. The package holds no copy: it reads them in the Newton's ROM.
 
 **Papers that shaped it**
 

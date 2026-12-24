@@ -1,5 +1,8 @@
-part := {app: '|InkReader:cmrichmond|, text: "Rosetta + Ink", icon: ijIcon, theForm: ijBase, installScript: ijInstall, removeScript: ijRemove, deletionScript: ijDelete};
+part := {app: '|InkReader:cmrichmond|, text: "Ink Reader", icon: ijIcon, theForm: ijBase, TapAction: ijTap, installScript: ijInstall, removeScript: ijRemove, deletionScript: ijDelete};
 ijIcon := {bounds: {left: 0, top: 0, right: 32, bottom: 32}, bits: bitmap('bits, "icon-bits.png"), mask: bitmap('bits, "icon-mask.png")};
+ijPrefsIcon := {bounds: {left: 0, top: 0, right: 16, bottom: 12}, bits: bitmap('bits, "icon-prefs.png")};
+// The icon tapped: the page in the Prefs opens. (Extras keeps this with the icon; not nil: it opens nothing itself)
+ijTap := func() begin local app := GetRoot().|InkReader:cmrichmond|; if app then app:OpenPage(); return true; end;
 ijCode := binary('nativeModule, "join.bin");
 ijNet := binary('network, "network.bin");
 ijOn := {class: 'BinCFunction, code: ijCode, numArgs: 1, offset: @Install@};
@@ -15,6 +18,7 @@ ijInstall := func(partFrame)
         begin
           local app := GetRoot().|InkReader:cmrichmond|;
           @TEST@
+          if app then RegPrefs('|InkReader:cmrichmond|, app.pagePanel);
           if app and GetUserConfig('inkReaderOn) then app:Turn(true);
         end
       onexception |evt.ex| do Print("join: error " & CurrentException().name & " " & CurrentException().error);
@@ -24,7 +28,8 @@ ijInstall := func(partFrame)
 // but the package itself is let go only afterwards (TPackageEventHandler::RemovePackage), so its code still runs. (Not off a card pulled out.)
 ijRemove := func(partFrame)
   begin
-    local form := partFrame.ijForm, off;
+    local form := partFrame.ijForm, app := GetRoot().|InkReader:cmrichmond|, off;
+    try if app then app:CloseAll() onexception |evt.ex| do Print("join: not closed " & CurrentException().name);
     if form then
       begin
         off := form.off;
@@ -33,16 +38,16 @@ ijRemove := func(partFrame)
       end;
   end;
 ijLater := func(turn) begin local app := GetRoot().|InkReader:cmrichmond|; if app then app:WatchLog(turn); end;
-// Deleted by its owner: what was logged goes too
+// Deleted by its owner: what was logged goes too; and once words are copied (CopyWords)
 ijDelete := func()
   foreach store in GetStores() do
     begin
       local soup := store:GetSoup("InkReader:cmrichmond");
       if soup and not store:IsReadOnly() then begin soup:RemoveFromStoreXmit(nil); Print("join: log deleted " & (if store:GetSoup("InkReader:cmrichmond") then "no" else "yes")); end;
     end;
-ijBase := {_proto: @protoApp, appSymbol: '|InkReader:cmrichmond|, title: "Rosetta + Ink", declareSelf: 'base,	// (protoApp's close box wants that name; a check box has a base of its own, so ijChoice asks the root for the app)
-  viewBounds: {left: 0, top: 0, right: 220, bottom: 180}, on: ijOn, off: ijOff, seen: ijSeen, keep: ijLog, network: ijNet,
-  stepAllocateContext: [|Array|: 'state, ijState, 'choice, ijChoice, 'logChoice, ijLogChoice], state: nil, choice: nil, logChoice: nil,
+// Never shown: what the icon, the page in the Prefs and the slip share
+ijBase := {viewClass: 74, viewFlags: 0, viewBounds: {left: 0, top: 0, right: 0, bottom: 0}, appSymbol: '|InkReader:cmrichmond|, noBackdrop: true,
+  on: ijOn, off: ijOff, seen: ijSeen, keep: ijLog, network: ijNet, pagePanel: ijPanel, page: nil, sendSlip: ijSend, sendView: nil, forget: ijDelete,
   kLogName: "InkReader:cmrichmond", kLogWords: 300, logTurn: 0, later: ijLater,
   // the words waiting go to the soup, which keeps the newest kLogWords
   MoveLog: func()
@@ -67,11 +72,14 @@ ijBase := {_proto: @protoApp, appSymbol: '|InkReader:cmrichmond|, title: "Rosett
     if turn = logTurn then
       begin
         try :MoveLog() onexception |evt.ex| do Print("join: log error " & CurrentException().name & " " & CurrentException().error);
+        try :ShowCount() onexception |evt.ex| do nil;
         AddDelayedCall(EnsureInternal(later), [turn], 3000);
       end,
   Log: func(want)
     begin
       local f := keep, r;
+      // (while the slip is open the log stands still: this is for when it closes)
+      if sendView then begin sendView.wasLogging := want; return 1; end;
       if not want then try :MoveLog() onexception |evt.ex| do nil;
       r := call f with (if want then 1 else 0, nil);
       logTurn := logTurn + 1;
@@ -85,34 +93,300 @@ ijBase := {_proto: @protoApp, appSymbol: '|InkReader:cmrichmond|, title: "Rosett
       Print("join: turn " & (if want then "on " else "off ") & r);
       return r >= 0;
     end,
-  Status: func()
+  // the slip for sending misread words. The log stands still while it is open: what is written there is not logged, and no word moves
+  OpenSend: func()
     begin
-      local f := seen, out := MakeBinary(128, 'seen), n := call f with (0, out);
-      if n < 0 then return "Off: Rosetta reads alone.";
-      if n = 0 then return "On. Nothing written yet.";
-      call f with (n - 1, out);
-      return "On. Words: " & n & "\nThe last one:\nRosetta: " & ExtractCString(out, 0) & "\nInk: " & ExtractCString(out, 40) & "\nWritten: " & ExtractCString(out, 80);
+      local f := keep, was := (call f with (-1, nil)) > 0, soup, n := 0;
+      if sendView then return;
+      if was then :Log(nil);
+      soup := GetDefaultStore():GetSoup(kLogName);
+      if soup then n := soup:Query(nil):CountEntries();
+      if n = 0 then
+        begin
+          if was then :Log(true);
+          GetRoot():Notify(3, "Ink Reader", "No words are logged yet. Tick Log handwriting, write, and come back.");
+          return;
+        end;
+      sendView := BuildContext(sendSlip);
+      sendView.words := soup:Query(nil); sendView.meant := Array(n, nil); sendView.first := n - 1; sendView.wasLogging := was;
+      sendView:Open();
+      AddDeferredSend(self, 'ClosePages, []);		// (they would hide the writing; not at once: the button tapped is on one)
     end,
-  viewSetupDoneScript: func() begin SetValue(state, 'text, :Status()); inherited:?viewSetupDoneScript(); end,
-  stepChildren: [|Array|: ijChoice, ijLogChoice, ijState]};
-ijChoice := {preallocatedContext: 'choice, _proto: @protoCheckBox, text: "Read with Rosetta and Ink", viewBounds: {left: 10, top: 22, right: 210, bottom: 38},
-  viewSetupFormScript: func() begin viewValue := if GetUserConfig('inkReaderOn) then true else nil; end,
-  valueChanged: func()
+  // the page in the Prefs, the only one of ours open at a time
+  OpenPage: func() OpenPrefsTo(pagePanel),
+  // Extras asks for this one if the icon's own TapAction could not
+  ButtonToggle: func() :OpenPage(),
+  // our page in the Prefs, and their list
+  ClosePages: func()
+    begin
+      if page then page:Parent():Close();
+      if GetRoot().preferenceRoll.viewCObject then GetRoot().preferenceRoll:Close();
+    end,
+  // whatever of ours is on the screen goes; the list of the Prefs too, which would go on showing a page that is gone
+  CloseAll: func()
+    begin
+      if sendView then sendView:Close();
+      :ClosePages();
+      UnRegPrefs('|InkReader:cmrichmond|);
+    end,
+  // how many words are logged, on the page
+  ShowCount: func()
+    if page then
+      begin
+        local soup := GetDefaultStore():GetSoup(kLogName), n := if soup then soup:Query(nil):CountEntries() else 0;
+        local t := (if n = 0 then "No" else NumberStr(n)) & (if n = 1 then " word" else " words") & " logged";
+        if not StrEqual(t, page.countView.text) then SetValue(page.countView, 'text, t);
+      end};
+// The page in the Prefs. The boxes show how things are, not what was asked for: one that cannot be ticked is unticked again
+ijPanel := {_proto: @protoPrefsRollItem, overview: "Ink Reader", icon: ijPrefsIcon, height: 204, viewBounds: {left: 0, top: 0, right: 0, bottom: 204},
+  stepAllocateContext: [|Array|: 'logChoice, ijLogChoice, 'countView, ijLogged], logChoice: nil, countView: nil,
+  viewSetupDoneScript: func()
+    begin
+      local app := GetRoot().|InkReader:cmrichmond|, old := app.page;
+      app.page := self;
+      if old then old:Parent():Close();
+      app:ShowCount();
+      inherited:?viewSetupDoneScript();
+    end,
+  viewQuitScript: func()
     begin
       local app := GetRoot().|InkReader:cmrichmond|;
-      if not viewValue then app.logChoice:SetCheck(nil);
+      if app and app.page = self then app.page := nil;
+      inherited:?viewQuitScript();
+    end,
+  stepChildren: [|Array|: ijChoice, {_proto: ijText, viewBounds: {left: 28, top: 41, right: -8, bottom: 70}, text: "Both readers look at each word, and the likelier answer is selected."},
+    ijLogChoice, {_proto: ijText, viewBounds: {left: 28, top: 95, right: -8, bottom: 152},
+     text: "Keeps what you write until you switch it off. WARNING: This may include private information (passwords, etc.)."},
+    {_proto: @protoTextButton, viewBounds: {left: 28, top: 160, right: 114, bottom: 174}, text: "Send words...",
+     buttonClickScript: func() GetRoot().|InkReader:cmrichmond|:OpenSend()},
+    ijLogged]};
+ijLogged := {_proto: ijText, preallocatedContext: 'countView, viewBounds: {left: 122, top: 160, right: -4, bottom: 176}};
+ijChoice := {_proto: @protoCheckBox, text: "Read with Rosetta and Ink", viewJustify: 48, viewBounds: {left: 10, top: 24, right: -8, bottom: 40},
+  viewSetupFormScript: func() begin local f := GetRoot().|InkReader:cmrichmond|.keep; viewValue := if (call f with (-1, nil)) >= 0 then true else nil; end,
+  valueChanged: func()
+    begin
+      if not viewValue then logChoice:SetCheck(nil);
       SetUserConfig('inkReaderOn, viewValue);
-      if not app:Turn(viewValue) then GetRoot():Notify(3, "Rosetta + Ink", "This Newton's Rosetta is not as expected, so nothing was changed.");
-      SetValue(app.state, 'text, app:Status());
+      if not GetRoot().|InkReader:cmrichmond|:Turn(viewValue) and viewValue then
+        begin
+          GetRoot():Notify(3, "Ink Reader", "This Newton's Rosetta is not as expected, so nothing was changed.");
+          AddDeferredSend(self, 'SetCheck, [nil]);
+        end;
     end};
-// For finding out why a word was misread; off after a restart. What was logged stays, the newest kLogWords, until the package is deleted
-ijLogChoice := {preallocatedContext: 'logChoice, _proto: @protoCheckBox, text: "Log handwriting", viewBounds: {left: 10, top: 40, right: 210, bottom: 56},
+// For finding out why a word was misread; off after a restart. What was logged stays, the newest kLogWords, until it is copied or the package is deleted
+ijLogChoice := {preallocatedContext: 'logChoice, _proto: @protoCheckBox, text: "Log handwriting", viewJustify: 48, viewBounds: {left: 10, top: 78, right: -8, bottom: 94},
   viewSetupFormScript: func() begin local f := GetRoot().|InkReader:cmrichmond|.keep; viewValue := if (call f with (-1, nil)) > 0 then true else nil; end,
   valueChanged: func()
     begin
-      local app := GetRoot().|InkReader:cmrichmond|, r := app:Log(viewValue);
+      local r := GetRoot().|InkReader:cmrichmond|:Log(viewValue);
       if viewValue then
-        if r > 0 then GetRoot():Notify(3, "Rosetta + Ink", "What you write is now logged on this Newton, passwords too, until you switch this off. Deleting this package deletes the log.")
-        else begin viewValue := nil; GetRoot():Notify(3, "Rosetta + Ink", if r = -10 then "Switch on the reading first." else "There is not enough memory for a log."); end;
+        if r > 0 then GetRoot():Notify(3, "Ink Reader", "What you write is now kept on this Newton until you switch this off. WARNING: This may include private information (passwords, etc.).")
+        else
+          begin
+            GetRoot():Notify(3, "Ink Reader", if r = -10 then "Switch on the reading first." else "There is not enough memory for a log.");
+            AddDeferredSend(self, 'SetCheck, [nil]);
+          end;
     end};
-ijState := {preallocatedContext: 'state, _proto: @protoStaticText, text: "", viewJustify: 0, viewBounds: {left: 10, top: 62, right: 210, bottom: 152}};
+// "Send words...": the logged words, the newest first; those with something written beside them go into the Notepad, for whoever looks into the
+// mistakes (tools/read_log.py reads the note)
+// (low on the screen, so that the writing above it can be seen; like any slip it can be dragged)
+ijSend := {_proto: @protoFloatNGo, ReorientToScreen: @defRotateFunc, viewJustify: vjParentCenterH,
+  viewBounds: {left: 0, top: 0, right: 228, bottom: 348}, stepAllocateContext: [|Array|: 'lines, ijLines, 'countView, ijCount, 'besideBox, ijBeside],
+  lines: nil, countView: nil, besideBox: nil, words: nil, meant: nil, first: 0, rows: 7, wasLogging: nil, kNoteBytes: 16000,
+  viewSetupFormScript: func()
+    begin
+      local p := GetAppParams(), high := Min(348, p.appAreaHeight - 4);
+      self.rows := Max(1, (high - 194) div 22);
+      high := 194 + 22 * rows;
+      self.viewBounds := RelBounds(0, p.appAreaTop + Max(2, p.appAreaHeight - high - 2), Min(228, p.appAreaWidth - 4), high);
+    end,
+  viewQuitScript: func()
+    begin
+      local app := GetRoot().|InkReader:cmrichmond|;
+      app.sendView := nil;
+      if wasLogging and app:Log(true) <= 0 and app.page then app.page.logChoice:SetCheck(nil);
+      app:ShowCount();
+      inherited:?viewQuitScript();
+    end,
+  // the record of word i, 0 the oldest
+  Record: func(i) begin local e; words:Reset(); e := words:Move(i); return if e then e.word else nil; end,
+  Half: func(word, at) Band(ExtractByte(word, at) * 256 + ExtractByte(word, at + 1), 65535),
+  Chosen: func(word) ExtractCString(word, 36),
+  Meaning: func(i) begin local t := meant[i]; return if t then t else ""; end,
+  Mean: func(i, t)
+    begin
+      if IsString(t) then begin t := Clone(t); TrimString(t); end;
+      meant[i] := if IsString(t) and StrLen(t) > 0 then t else nil;
+    end,
+  Page: func(rowsOn)
+    begin
+      local at := first + rowsOn;
+      if at < 0 then return;
+      first := Min(at, Length(meant) - 1);		// (the slip's: self is the button)
+      lines:RedoChildren();
+      SetValue(countView, 'text, :Count());
+    end,
+  Count: func() NumberStr(Length(meant) - first) & " to " & NumberStr(Min(Length(meant), Length(meant) - first + rows - 1)) & " of " & NumberStr(Length(meant)),
+  // whether word j was written just before or after word i
+  Beside: func(i, j)
+    begin
+      local a, b;
+      if j < 0 or j >= Length(meant) then return nil;
+      a := :Record(i); b := :Record(j);
+      return a and b and Abs(ExtractLong(a, 8) - ExtractLong(b, 8)) = 1 and Abs(ExtractLong(a, 12) - ExtractLong(b, 12)) <= 10;
+    end,
+  // the words marked, as text, into notes of kNoteBytes or a little more; then the whole log goes, the words not sent too: they may be private
+  Copy: func()
+    try :CopyWords()
+    onexception |evt.ex| do
+      begin
+        Print("join: copy error " & CurrentException().name & " " & CurrentException().error);
+        GetRoot():Notify(3, "Ink Reader", "Not all the words could be copied. There may not be enough room or memory: try fewer words.");
+      end,
+  CopyWords: func()
+    begin
+      local n := Length(meant), marks := Array(n, nil), wrong := 0, notes := 0;
+      for i := 0 to n - 1 do if meant[i] then begin marks[i] := true; wrong := wrong + 1; end;
+      if wrong = 0 then begin GetRoot():Notify(3, "Ink Reader", "Write what you meant beside at least one word first."); return; end;
+      if besideBox.viewValue then
+        for i := 0 to n - 1 do
+          if meant[i] then
+            foreach j in [i - 1, i + 1] do if not (j >= 0 and j < n and marks[j]) and :Beside(i, j) then marks[j] := true;
+      local buf := MakeBinary(8192, 'binary), at := 0, col := 0, held := 0;
+      local Put := func(c)
+        begin
+          if at >= Length(buf) - 2 then SetLength(buf, Length(buf) * 2);
+          StuffByte(buf, at, c); at := at + 1; col := col + 1;
+        end;
+      local Plain := func(t) for i := 0 to StrLen(t) - 1 do call Put with (Ord(t[i]));
+      // (ASCII alone: any other letter as &#233; so that no mail system changes it)
+      local Line := func(t)
+        begin
+          for i := 0 to StrLen(t) - 1 do
+            begin
+              local o := Ord(t[i]);
+              if o < 32 or o > 126 or o = 38 then call Plain with ("&#" & NumberStr(o) & ";") else call Put with (o);
+            end;
+          call Put with (13); col := 0;
+        end;
+      local Start := func()
+        begin
+          local g := Gestalt(16777219);
+          at := 0; held := 0;
+          call Line with ("ink-reader-words 1");
+          call Line with ("Words that Rosetta and the ink reader misread, and the words beside them.");
+          call Line with ("A word goes from its line w to the next one. Before sending this,");
+          call Line with ("take out what is private, and any password.");
+          call Line with ("b @BUILD@ " & NumberStr(g.machineType) & " " & NumberStr(g.ROMversion) & " " & NumberStr(g.screenWidth) & " " & NumberStr(g.screenHeight));
+        end;
+      local Finish := func()
+        begin
+          call Line with ("end");
+          StuffByte(buf, at, 0);
+          :Note("Ink Reader words (" & NumberStr(held) & ")", ExtractCString(buf, 0));
+          notes := notes + 1;
+        end;
+      call Start with ();
+      for i := 0 to n - 1 do
+        if marks[i] then
+          begin
+            if at > kNoteBytes then begin call Finish with (); call Start with (); end;
+            :Tell(:Record(i), meant[i], Line, Plain, Put, func() col);
+            held := held + 1;
+          end;
+      call Finish with ();
+      buf := nil;
+      XmitSoupChange("Notes", '|InkReader:cmrichmond|, 'whatThe, nil);
+      Print("join: " & wrong & " misread words in " & notes & " notes");
+      local app := GetRoot().|InkReader:cmrichmond|, f := app.forget;		// (self is the button)
+      try call f with () onexception |evt.ex| do Print("join: log not deleted " & CurrentException().name);
+      local kept := GetDefaultStore():GetSoup(app.kLogName);
+      app.sendView:Close();
+      GetRoot():Notify(3, "Ink Reader", (if wrong = 1 then "1 misread word is" else NumberStr(wrong) & " misread words are") & " now in the Notepad, in "
+        & (if notes = 1 then "a note" else NumberStr(notes) & " notes") & " called Ink Reader words. Read it before you send it, and take out anything private. "
+        & (if kept then "The log could not be emptied." else "The log is now empty."));
+    end,
+  // a record as text: w the word as read, m as meant, n its number, minute, outcome, strokes and ticks, r Rosetta's guesses, i the ink reader's,
+  // s and + the strokes as the Writing Collector's mail has them, in eighths of a pixel
+  Tell: func(word, meaning, Line, Plain, Put, Col)
+    begin
+      local text := :Chosen(word), at := 36, theirs := ExtractLong(word, 24), ours := ExtractLong(word, 28), points := ExtractLong(word, 32), x := 0, y := 0;
+      local Delta := func(d)
+        begin
+          local z := if d >= 0 then 2 * d else -2 * d - 1;
+          if z < 64 then call Put with (63 + z)
+          else
+            begin
+              if z < 4096 then call Put with (33) else begin call Put with (34); call Put with (63 + z div 4096); end;
+              call Put with (63 + (z div 64) mod 64); call Put with (63 + z mod 64);
+            end;
+        end;
+      call Line with ("w " & text);
+      if meaning then call Line with ("m " & meaning);
+      call Line with ("n " & NumberStr(ExtractLong(word, 8)) & " " & NumberStr(ExtractLong(word, 12)) & " " & NumberStr(ExtractLong(word, 16)) & " "
+        & NumberStr(:Half(word, 22)) & " " & NumberStr(:Half(word, 20)));
+      at := at + (StrLen(text) div 4 + 1) * 4;
+      for i := 1 to theirs + ours do
+        begin
+          local high := :Half(word, at);
+          text := ExtractCString(word, at + 4);
+          call Line with ((if i <= theirs then "r " else "i ") & NumberStr((if high >= 32768 then high - 65536 else high) * 65536 + :Half(word, at + 2)) & " " & text);
+          at := at + 4 + (StrLen(text) div 4 + 1) * 4;
+        end;
+      for i := 1 to points do
+        begin
+          local h := :Half(word, at), u := Band(h, 32767), v := :Half(word, at + 2);
+          if u >= 16384 then u := u - 32768;
+          if v >= 32768 then v := v - 65536;
+          if h >= 32768 then
+            begin
+              if i > 1 then call Line with ("");
+              call Plain with ("s " & NumberStr(u) & " " & NumberStr(v) & " ");
+            end
+          else
+            begin
+              if (call Col with ()) >= 68 then begin call Line with (""); call Plain with ("+ "); end;
+              call Delta with (u - x); call Delta with (v - y);
+            end;
+          x := u; y := v; at := at + 4;
+        end;
+      if points > 0 then call Line with ("");
+    end,
+  // (nobody is told of it yet: the open Notepad would load each note and keep it)
+  Note: func(title, text)
+    begin
+      local rows := StrLen(text) div 30 + 2, at := StrPos(text, "\n", 0);
+      while at do begin rows := rows + 1; at := StrPos(text, "\n", at + 1); end;
+      local high := rows * 16 + 8;
+      local note := {viewStationery: 'paperroll, class: 'paperroll, height: high + 16, timestamp: Time(), title: title, _version: 2,
+        data: [{viewStationery: 'para, viewBounds: SetBounds(0, 0, 230, high), text: text}]};
+      GetUnionSoup("Notes"):AddToDefaultStoreXmit(note, nil);
+      EntryUndoChanges(note);
+    end,
+  stepChildren: [|Array|:
+    {_proto: ijText, viewBounds: {left: 8, top: 6, right: -8, bottom: 22}, viewFont: @fontSystem10Bold, text: "Send misread words"},
+    {_proto: ijText, viewBounds: {left: 8, top: 22, right: -8, bottom: 62},
+     text: "Beside each word that was misread, write what you meant. Only those words are copied, with their pen strokes."},
+    ijLines, ijCount, ijBeside,
+    {_proto: @protoTextButton, viewJustify: 166, viewBounds: {left: -104, top: -128, right: -50, bottom: -114}, text: "Previous", buttonClickScript: func() :Page(rows)},
+    {_proto: @protoTextButton, viewJustify: 166, viewBounds: {left: -42, top: -128, right: -8, bottom: -114}, text: "Next", buttonClickScript: func() :Page(-rows)},
+    {_proto: ijText, viewJustify: 176, viewBounds: {left: 8, top: -90, right: -8, bottom: -32},
+     text: "It is up to you to leave out passwords and anything private: read the note before you send it. Copying empties the log, all of it."},
+    {_proto: @protoTextButton, viewJustify: 134, viewBounds: {left: 8, top: -26, right: 106, bottom: -10}, text: "Copy to Notepad", buttonClickScript: func() :Copy()}]};
+ijText := {_proto: @protoStaticText, viewJustify: 48, viewFont: @fontSystem10, text: ""};
+ijCount := {_proto: ijText, preallocatedContext: 'countView, viewJustify: 176, viewBounds: {left: 8, top: -128, right: -108, bottom: -112}, viewSetupFormScript: func() self.text := :Count()};
+ijBeside := {preallocatedContext: 'besideBox, _proto: @protoCheckBox, text: "Copy the words beside them too", viewJustify: 176, viewBounds: {left: 8, top: -110, right: -8, bottom: -94}, viewValue: true};
+ijLines := {preallocatedContext: 'lines, viewClass: 74, viewFlags: 1, viewJustify: 240, viewBounds: {left: 8, top: 64, right: -8, bottom: -130},
+  viewSetupChildrenScript: func()
+    begin
+      local all := [], t;
+      for i := 0 to Min(rows - 1, first) do
+        begin
+          t := :Chosen(:Record(first - i));
+          if StrLen(t) > 14 then t := SubStr(t, 0, 13) & "\u2026";
+          AddArraySlot(all, {_proto: rowLine, which: first - i, label: t, viewBounds: {left: 0, top: 22 * i, right: 0, bottom: 22 * i + 20}});
+        end;
+      self.stepChildren := all;
+    end,
+  rowLine: {_proto: @protoLabelInputLine, viewJustify: 48, indent: 100, which: 0, label: "",
+    textSetup: func() :Meaning(which), textChanged: func() :Mean(which, entryLine.text)}};

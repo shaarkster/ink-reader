@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the package "Rosetta + Ink" (package/README.md).
+"""Build the package "Ink Reader" (package/README.md).
 
 Purpose
     Compiles the small reader and join.cpp for the Newton's processor, checks
@@ -19,7 +19,7 @@ Invocation
     seconds, then removes itself (--end remove), switches itself off (--end
     off) or stays; --space 0-9 sets Rosetta's letterSpaceCursiveOption.
 """
-import argparse, os, re, shlex, struct, subprocess, sys, tempfile
+import argparse, hashlib, os, re, shlex, struct, subprocess, sys, tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -101,13 +101,13 @@ def machine_code(clang, linker, einstein):
     return code, {e: places[e] for e in ENTRIES}
 
 
-def script(places, test=None, end='stay', space=-1):
+def script(places, build='', test=None, end='stay', space=-1):
     trial = ''
     if test is not None:
         trial = (HERE / 'test.ns.in').read_text(encoding='ascii')
         for mark, value in (('@TURNS@', str(test)), ('@END@', ENDS[end]), ('@SPACE@', str(space))):
             trial = trial.replace(mark, value)
-    text = (HERE / 'app.ns.in').read_text(encoding='ascii').replace('@TEST@', trial)
+    text = (HERE / 'app.ns.in').read_text(encoding='ascii').replace('@TEST@', trial).replace('@BUILD@', build)
     for name, place in places.items():
         text = text.replace('@%s@' % name, str(place))
     return text
@@ -117,10 +117,11 @@ def package(code, places, network, **trial):
     """==> the package's bytes."""
     with tempfile.TemporaryDirectory() as tmp:
         for name, data in (('join.bin', code), ('network.bin', network),
-                           *((n, (HERE / n).read_bytes()) for n in ('icon-bits.png', 'icon-mask.png'))):
+                           *((n, (HERE / n).read_bytes()) for n in ('icon-bits.png', 'icon-mask.png', 'icon-prefs.png'))):
             (Path(tmp) / name).write_bytes(data)
-        part = Source(script(places, **trial), tmp).value('part')
-    return pack(part, NAME, "The ink reader's contributors", 'Rosetta + Ink', VERSION, DATE)
+        build = hashlib.sha256(code + network).hexdigest()[:8]      # (which reader a sent word was read by)
+        part = Source(script(places, build, **trial), tmp).value('part')
+    return pack(part, NAME, "The ink reader's contributors", 'Ink Reader', VERSION, DATE)
 
 
 def main():

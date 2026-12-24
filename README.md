@@ -6,7 +6,15 @@ help Rosetta, the Apple Newton's own handwriting reader.
 
 - [About the ink reader](docs/about.md): what it is and why, for everyone.
 - [In depth](docs/in-depth.md): how it works, what was tried, how well it reads.
-- [The package for Newtons](package/README.md): "Rosetta + Ink".
+- [User guide](docs/user-guide.md): the package "Ink Reader", what to expect of
+  it, and how to send in misread words.
+- [The package for Newtons](package/README.md): how it is built and how it works.
+
+## Status
+
+The ink reader is **experimental**. It is a hobby project, not a commercial product: it is
+provided as is, without any warranty (see the [licence](LICENSE)), and there is
+no promise of support. Reports are welcome, and are looked at as time allows.
 
 ## Two readers, for now
 
@@ -62,6 +70,6 @@ down, 1 moved, 2 up. In a program, use `full/InkReader.h` or
 | `full/`, `small/` | the two readers, each with its test and a command to try it |
 | `package/` | the package: the join with Rosetta, its script, its builder |
 | `newton/` | a NewtonScript compiler and package writer, in Python; from the [Writing Collector](https://github.com/shaarkster/writing-collector), with `try` added |
-| `tools/` | make the networks and a word list; read the package's log |
+| `tools/` | make the networks and a word list; read the package's log and its notes |
 
 MIT License; see [the credits](CREDITS.md).

@@ -1,8 +1,9 @@
-# Rosetta + Ink, a package for Newtons
+# Ink Reader, a package for Newtons
 
 Rosetta reads a word, the small ink reader reads the same strokes, and the
-likelier word goes first. The icon "Rosetta + Ink" in Extras has one switch.
-It is off until you switch it on, and then stays on after a restart.
+likelier word goes first. The settings are a page in the Newton's Prefs, which
+the icon "Ink Reader" in Extras opens too. Reading is off until you switch it
+on, and then stays on after a restart.
 
     python3 package/build.py --network small-model.bin [--einstein]
 
@@ -16,13 +17,22 @@ before you install another of the same version.
 For finding out why a word was misread. While this is ticked, each word's
 strokes, both readers' guesses and the word chosen go to a soup,
 `InkReader:cmrichmond` on the default store, within about three seconds. It
-keeps the newest 300 words. It is off after a restart; the words stay until
-the package is deleted.
+keeps the newest 300 words. It is off after a reset, but not after the Newton
+was only switched off; the words stay until they are copied (below) or the
+package is deleted.
 
     python3 tools/read_log.py einstein.flash -o words
 
 reads it from Einstein's store, which may be in use. **It logs passwords too**,
 and a store erases late: what is deleted can be found in its bytes for a while.
+
+**Send words...** lists what is logged, the newest first. The words that have
+something written beside them, and if wished the word before and after each, go
+into the Notepad as text, and then the whole log is deleted. The log stands
+still while the list is open. The same program reads the note's text, and says
+what was meant; `Tell` in `app.ns.in` describes the lines:
+
+    python3 tools/read_log.py note.txt -o words
 
 ## Where it works
 
@@ -39,7 +49,7 @@ changed.
 ## How it works
 
 - The words are Apple's own, read where they lie in the ROM: about 73,800 in
-  three lists. The package holds none of them, and is 126 KB.
+  three lists. The package holds none of them, and is about 140 KB.
 - Rosetta hands each word's guesses over through one pointer. `Hook`
   (`join.cpp`) goes in there: guesses in, the better order out.
 - `choose.inc` picks the word, from Rosetta's scores, the ink reader's, and
@@ -81,7 +91,7 @@ changed.
 
 - **It does not know a password field from another.** What is written there is
   read as well, and the last eight words, passwords too, stay in memory for the
-  app's page to show. To be mended before any release.
+  tests to look at (nothing shows them). To be mended before any release.
 - It must stay on the internal store: pull out a card it runs from, and its
   code is gone with it.
 - It cannot learn the writer's hand, read words Rosetta left as ink, or join a

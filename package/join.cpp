@@ -1,4 +1,4 @@
-// Rosetta + Ink in a package: Apple's Rosetta reads a word, the small ink reader (../small/SmallReader.cpp) reads the same strokes, and the
+// The package Ink Reader: Apple's Rosetta reads a word, the small ink reader (../small/SmallReader.cpp) reads the same strokes, and the
 // likelier word goes first; everything else is Rosetta's as before. For Newtons whose ROM is the US 2.1 (717006): checked, or nothing is done.
 //
 // How: Rosetta hands each word's guesses over through one pointer (gRosCallBack, and the copy the engine took of it when it woke). Hook() goes
