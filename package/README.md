@@ -39,13 +39,22 @@ changed.
 ## How it works
 
 - The words are Apple's own, read where they lie in the ROM: about 73,800 in
-  three lists. The package holds none of them, and is 124 KB.
+  three lists. The package holds none of them, and is 126 KB.
 - Rosetta hands each word's guesses over through one pointer. `Hook`
   (`join.cpp`) goes in there: guesses in, the better order out.
 - `choose.inc` picks the word, from Rosetta's scores, the ink reader's, and
   how common a word is.
-- Rosetta is not questioned when its word is listed, likely, and no other is
-  near it: 64 of 226 words in our test, all of them right.
+- Rosetta is not questioned when its word is listed, has the best score there
+  is, and no other is near it. (With a score up to 100 let through, 14 of
+  1,900 words went wrong for it.)
+- Decades ("60s", "'50s", "1980s", from 1700 to 2099) count as listed words,
+  and the ink reader expects an s after such a number: "19705" becomes
+  "1970s". A lone digit of Rosetta's becomes "I" if the ink reader is as good
+  as sure of it.
+- On 1,801 words by four writers the ink reader never learned from, kept back
+  until the choice was made: Rosetta alone 61% right, the package before these
+  rules 83%, with them 85%, and with a network that also practised on extra
+  numbers 87%.
 - Three repairs came from a writer's own mistakes, each for one word so far:
   an ending nobody writes (`;"`) counts against a guess, a degree sign has F
   or C after it if Rosetta offers one, and a long word may be less sure. Of 517

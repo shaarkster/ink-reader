@@ -115,9 +115,17 @@ The first two used the earlier BRUSH version. When we compared the two versions 
 
 On the Boox passage we also tried MyScript, the commercial reader built into that tablet. It read 181 words, against 179 for Rosetta + Ink. That is too close to call.
 
+On 24 December we also tried it on writers it had never practised on, two who print and two who write joined-up, kept back until every choice was made:
+
+| Test | Words | Rosetta | Rosetta + Ink before | Rosetta + Ink now |
+|---|---|---|---|---|
+| Four other writers | 1,801 | 61% | 83% | **87%** |
+
+Decades such as 1980s gained most. Short ones such as '05 are still often misread.
+
 **Please read these numbers with care:**
 
-- They come from one person's handwriting.
+- The first three tests come from one person's handwriting.
 - The ink reader had practised on other pages by that person. Rosetta had not. Without that practice, the ink reader read 193 of the 226 words, still more than Rosetta.
 - A difference of a few words can be luck.
 
@@ -143,7 +151,7 @@ This Android e-ink tablet has had the most varied testing. A page of doodles sho
 
 ### Einstein
 
-[Einstein](https://github.com/pguyot/Einstein) is a program that imitates a Newton and runs Apple's original software. Here the smaller version of the ink reader is added as an ordinary Newton package of about 124 KB, and you can switch it on and off.
+[Einstein](https://github.com/pguyot/Einstein) is a program that imitates a Newton and runs Apple's original software. Here the smaller version of the ink reader is added as an ordinary Newton package of about 126 KB, and you can switch it on and off.
 
 On the laptop, a script "wrote" 226 of the owner's words at normal speed. The package corrected about 50 of Rosetta's words and made none worse. When it checks a word, that typically takes 0.8 seconds. It skips the check when Rosetta is clearly right.
 
@@ -163,13 +171,13 @@ This is the big test, on a real Newton from 1997. The smaller ink reader was mad
 | Words right, of 278 | 260 | 259 |
 | Needs decimal arithmetic | yes | no, whole numbers only |
 
-The small version uses the word lists in the Newton's own ROM, so its package is only about 124 KB. It uses about 145 KB of memory while reading. The MessagePad's processor has no hardware for decimal numbers, so doing everything in whole numbers matters.
+The small version uses the word lists in the Newton's own ROM, so its package is only about 126 KB. It uses about 145 KB of memory while reading. The MessagePad's processor has no hardware for decimal numbers, so doing everything in whole numbers matters.
 
 From counting the work involved, we estimate at least half a second for a word. That is a guess until we can measure it. We also have to check that the owner's MessagePad has the same version of Apple's software that the package was made for.
 
 ## Limits
 
-- **Other people's writing is hardly tested.** This is the biggest unknown.
+- **Other people's writing** has only been tested with collected samples, not by people using it.
 - **Numbers and punctuation** are mostly left to Rosetta.
 - **Capitals** that look like their small letters, such as C and c, are easily confused, because every word is scaled to one height.
 - **Unusual names and words** are harder, because they are not on the word list.

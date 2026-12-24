@@ -496,6 +496,18 @@ struct Beginning		// one of the beam
 	Whole	fBlank, fLetter;
 	uint8_t	fLength, fLast, fKind;
 };
+// "20" and "1970" before an s: of 207 decades 116 were read with a 5 for it, or without it, while an s cost what a letter does in no word. How much likelier
+// a decade is than the number: "305" and "30s" are both met, "19705" hardly.
+const Whole kDecade = kOne / 2, kYears = 3 * kOne;
+static Whole
+DecadeBonus(const Beginning& b, char letter)		// 0: none
+{
+	const char* s = b.fText; const long n = b.fLength;
+	if (letter != 's' || b.fKind != kFree || b.fNode != 0 || (n != 2 && n != 4) || s[n - 1] != '0') return 0;
+	for (long i = 0; i < n; i++) if (s[i] < '0' || s[i] > '9') return 0;
+	if (n == 2) return s[0] != '0' ? kDecade : 0;
+	return (s[0] == '1' && s[1] >= '7') || (s[0] == '2' && s[1] == '0') ? kYears : 0;
+}
 struct Next				// what may be the next ones
 {
 	uint32_t fHash;
@@ -692,7 +704,9 @@ ReadSmall(const WholeNetwork* net, const SmallWords* words, const Whole* moves, 
 				if ((atStart || b.fKind == kFree) && letter != ' ')
 				{
 					const bool has = isLetter || (b.fKind == kFree && b.fNode == 1);
-					kinds[n] = kFree, to[n] = has, more[n++] = -(has ? kUnlistedCost : kSymbolCost);
+					kinds[n] = kFree, to[n] = has, more[n] = DecadeBonus(b, letter);
+					if (more[n] == 0) more[n] = -(has ? kUnlistedCost : kSymbolCost);
+					n++;
 				}
 				for (int i = 0; i < n; i++)
 				{

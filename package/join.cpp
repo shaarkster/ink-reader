@@ -282,7 +282,7 @@ Better(Join* join, Word self, char** words, UniChar* scores, Word strokes, Word 
 	{
 		Tell(told->fOurs, ours[0].fText);
 		told->fWhat = kLeft;
-		if (!IsWordAfterAll(ours, n, ink)) return 0;
+		if (!IsWordAfterAll(ours, n, ink) && !IsDecadeAfterAll(words[0], ours, n) && !IsIAfterAll(words[0], ours, n)) return 0;
 		Tell(told->fChosen, ours[0].fText);
 		told->fWhat = kRescued;
 		Word m = 0;

@@ -1,6 +1,6 @@
 // Which of Rosetta's guesses and the ink reader's goes first: for join.cpp.
 // The choice (the weights of newton-re's WordChooser.cpp): 1024 is 1
-enum { kOurs = 5, kLanguage = 154, kInk = 205, kNotOurs = 8 * 1024, kNotRosettas = 150, kInkScore = 900, kNoWord = -14131, kListed = -9 * 1024,
+enum { kOurs = 5, kLanguage = 154, kInk = 256, kNotOurs = 12 * 1024, kNotRosettas = 150, kInkScore = 900, kNoWord = -14131, kListed = -9 * 1024,
 	kUnsure = -12 * 1024, kUnsureLetter = -1536 };	// (a best guess of ours under kUnsure, and under kUnsureLetter for each letter, says nothing)
 
 /*---- choosing ----*/
@@ -25,12 +25,26 @@ SameWord(const char* a, const char* b)			// but for capitals and marks
 	}
 }
 
+static bool
+OnlyMarks(const char* s)	{ while (IsMark(*s)) s++; return *s == 0; }
+
+static bool
+IsDecade(const char* s)							// "60s", "'50s", "1980s": 1700 to 2099 of four digits
+{
+	if (*s == '\'') s++;
+	long n = 0;
+	while (s[n] >= '0' && s[n] <= '9') n++;
+	if ((n != 2 && n != 4) || s[n - 1] != '0' || s[0] == '0' || s[n] != 's') return false;
+	return (n == 2 || (s[0] == '1' && s[1] >= '7') || (s[0] == '2' && s[1] == '0')) && OnlyMarks(s + n + 1);
+}
+
 static int32_t
 Language(const SmallWords* w, const char* s)	// how common, a natural logarithm
 {
 	long n = Size(s), count = 0;
 	while (n > 0 && IsMark(*s)) s++, n--;
 	while (n > 0 && IsMark(s[n - 1])) n--;
+	if (IsDecade(s)) return kListed;
 	uint32_t places[2][kMostPlaces]; int common = 0;
 	for (long i = 0; i < n; i++)
 	{
@@ -70,9 +84,9 @@ MaybeTh(const SmallWords* w, const char* rosettas)
 	return Language(w, th) != kNoWord;
 }
 
-// Rosetta's word needs no asking: a listed one, likely, and no other word near it (a gap of 120 let "Re" for "the" through, with "Be" 132 after),
+// Rosetta's word needs no asking: a listed one, its score the best there is (up to 100, 14 of 1,900 words went wrong for it), and no other word near it (a gap of 120 let "Re" for "the" through, with "Be" 132 after),
 // or one with a degree sign, which ours cannot write ("°F"; "°f" may be "of")
-enum { kSureScore = 100, kSureGap = 150, kDegree = 0xa1 };
+enum { kSureScore = 0, kSureGap = 150, kDegree = 0xa1 };
 static bool
 Sure(const SmallWords* w, char** words, const UniChar* scores, long count)
 {
@@ -144,15 +158,13 @@ Digit(char c)			// 0: like none
 }
 
 static bool
-OnlyMarks(const char* s)	{ while (IsMark(*s)) s++; return *s == 0; }
-
-static bool
 Decade(const char* s, char* room)
 {
 	long n = 0, digits = 0;
 	if (*s == '\'') room[n++] = *s++;
 	for (; Digit(*s) != 0 && *s != 's' && *s != 'o' && *s != 'l' && *s != 'z' && digits < 5; digits++) room[n++] = Digit(*s++);
 	if ((digits != 2 && digits != 4) || room[n - 1] != '0' || room[n - 2] == '0') return false;
+	if (digits == 4 && (room[n - 4] != '1' || room[n - 3] < '7') && (room[n - 4] != '2' || room[n - 3] != '0')) return false;		// ("1450s" is "1950s", if ours says so)
 	if (*s == '\'') room[n++] = *s++;
 	if (*s != 's' || !OnlyMarks(s + 1) || Size(s) >= kNumberRoom - n) return false;
 	while ((room[n++] = *s++) != 0) {}
@@ -197,13 +209,15 @@ Number(const SmallWords* w, char** words, const UniChar* scores, long count, cha
 	if (Temperature(words[0], room)) return room;
 	for (long i = 1; i < count; i++)
 		if ((scores[i] <= scores[0] + kYearsGap && IsYears(words[0], words[i])) || (scores[i] <= scores[0] + kNumberGap && IsHundred(words[0], words[i]))) return words[i];
-	for (long i = 0; i < count; i++)
+	bool digits = true;		// ("405" with "40s" near: the ink says which)
+	for (const char* p = words[0]; *p != 0; p++) digits = digits && ((*p >= '0' && *p <= '9') || IsMark(*p));
+	for (long i = 0; i < count && !digits; i++)
 		if (scores[i] <= scores[0] + kNumberGap && Decade(words[i], room)) return i == 0 || Language(w, words[0]) == kNoWord ? room : nullptr;
 	return nullptr;
 }
 
 // Rosetta's "Me" is "the" if ours has that near its best ("to", say): then it goes first
-enum { kThGap = 65536, kSureTh = 4 * 65536 };
+enum { kThGap = 65536 };
 static void
 MIsTh(const char* rosettas, WholeWord* ours, long count)
 {
@@ -226,7 +240,6 @@ Choose(const SmallWords* w, char** words, const UniChar* scores, long count, con
 		for (const char* p = ours[0].fText; *p != 0; p++) letters += IsLetter(*p);
 		if (ours[0].fScore >> 6 < kUnsureLetter * letters) ourCount = 0;
 	}
-	if (ourCount > 0 && ours[0].fScore >= kSureTh && IsTh(ours[0].fText, words[0])) return ours[0].fText;		// (however sure Rosetta is)
 	const char* best = words[0]; int32_t least = 0;
 	for (long i = 0; i < count; i++)
 	{
@@ -234,15 +247,30 @@ Choose(const SmallWords* w, char** words, const UniChar* scores, long count, con
 		if (i == 0 || v < least) least = v, best = words[i];
 	}
 	if (ourCount > 0 && ours[0].fScore < 0 && Language(w, words[0]) > kListed) ourCount = 0;		// (a frequent word stays, if ours is unsure: "now" was made "wide")
-	for (long i = 0; i < ourCount; i++)
+	for (long i = 0; i < ourCount; i++)		// (also one that Rosetta has far down: "wonder" lost to "wondw" for that)
 	{
-		bool said = false;
-		for (long j = 0; j < count && !said; j++) said = SameWord(words[j], ours[i].fText);
-		if (said) continue;
 		const int32_t v = Value(w, ours[i].fText, scores[0] + kNotRosettas, ours, ourCount);
 		if (v < least) least = v, best = ours[i].fText;
 	}
 	return best;
+}
+
+// Rosetta's lone digit is "I", much the commoner word, if ours is as good as sure
+enum { kSureI = 43 * 6554 };
+static bool
+IsIAfterAll(const char* rosettas, const WholeWord* ours, long count)
+{
+	return count > 0 && ours[0].fScore >= kSureI && Equal(ours[0].fText, "I") && rosettas[0] >= '0' && rosettas[0] <= '9' && rosettas[1] == 0;
+}
+
+// Ours is a decade and Rosetta's a number that begins with the same digits, "19705" or "305"
+static bool
+IsDecadeAfterAll(const char* rosettas, const WholeWord* ours, long count)
+{
+	if (count < 1 || !IsDecade(ours[0].fText)) return false;
+	const char* s = ours[0].fText;
+	for (; *s != 's'; s++, rosettas++) if (Digit(*rosettas) != Digit(*s)) return false;
+	return true;
 }
 
 // What Rosetta leaves as ink, or takes for a number, is a word only if ours is sure of it. Drawings come as ink, too, and a word is found in
