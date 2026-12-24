@@ -143,7 +143,7 @@ This Android e-ink tablet has had the most varied testing. A page of doodles sho
 
 ### Einstein
 
-[Einstein](https://github.com/pguyot/Einstein) is a program that imitates a Newton and runs Apple's original software. Here the smaller version of the ink reader is added as an ordinary Newton package of about 123 KB, and you can switch it on and off.
+[Einstein](https://github.com/pguyot/Einstein) is a program that imitates a Newton and runs Apple's original software. Here the smaller version of the ink reader is added as an ordinary Newton package of about 124 KB, and you can switch it on and off.
 
 On the laptop, a script "wrote" 226 of the owner's words at normal speed. The package corrected about 50 of Rosetta's words and made none worse. When it checks a word, that typically takes 0.8 seconds. It skips the check when Rosetta is clearly right.
 
@@ -163,7 +163,7 @@ This is the big test, on a real Newton from 1997. The smaller ink reader was mad
 | Words right, of 278 | 260 | 259 |
 | Needs decimal arithmetic | yes | no, whole numbers only |
 
-The small version uses the word lists in the Newton's own ROM, so its package is only about 123 KB. It uses about 145 KB of memory while reading. The MessagePad's processor has no hardware for decimal numbers, so doing everything in whole numbers matters.
+The small version uses the word lists in the Newton's own ROM, so its package is only about 124 KB. It uses about 145 KB of memory while reading. The MessagePad's processor has no hardware for decimal numbers, so doing everything in whole numbers matters.
 
 From counting the work involved, we estimate at least half a second for a word. That is a guess until we can measure it. We also have to check that the owner's MessagePad has the same version of Apple's software that the package was made for.
 

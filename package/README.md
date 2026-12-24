@@ -39,13 +39,17 @@ changed.
 ## How it works
 
 - The words are Apple's own, read where they lie in the ROM: about 73,800 in
-  three lists. The package holds none of them, and is 123 KB.
+  three lists. The package holds none of them, and is 124 KB.
 - Rosetta hands each word's guesses over through one pointer. `Hook`
   (`join.cpp`) goes in there: guesses in, the better order out.
 - `choose.inc` picks the word, from Rosetta's scores, the ink reader's, and
   how common a word is.
 - Rosetta is not questioned when its word is listed, likely, and no other is
   near it: 64 of 226 words in our test, all of them right.
+- Three repairs came from a writer's own mistakes, each for one word so far:
+  an ending nobody writes (`;"`) counts against a guess, a degree sign has F
+  or C after it if Rosetta offers one, and a long word may be less sure. Of 517
+  words none that was right was lost.
 - What Rosetta leaves as ink, or takes for a number, becomes the ink reader's
   word only if that is sure of it: four letters and a chance of e^-4, or two
   letters and e^4.25. Of 36 drawings and 400 numbers none passed.

@@ -13,12 +13,14 @@ typedef uint32_t Word; typedef uint8_t Byte; typedef uint16_t UniChar;
 #include "cut.inc"
 
 static const char*
-Pick(const SmallWords* w, std::vector<char*> r, std::vector<UniChar> s, const WholeWord* ours, long n)
+Pick(const SmallWords* w, std::vector<char*> r, std::vector<UniChar> s, WholeWord* ours, long n)
 {
+	Settle(ours, n);
 	bool letters = false;
 	for (const char* p = r[0]; *p != 0; p++) letters = letters || IsLetter(*p) || (Byte) *p >= 128;
 	if (!letters || s[0] >= kInkScore) return IsWordAfterAll(ours, n, s[0] >= kInkScore) ? ours[0].fText : r[0];
-	return Sure(w, r.data(), s.data(), (long) r.size()) ? r[0] : Choose(w, r.data(), s.data(), (long) r.size(), ours, n);
+	const char* degrees = Degrees(r.data(), s.data(), (long) r.size());
+	return Sure(w, r.data(), s.data(), (long) r.size()) ? degrees != nullptr ? degrees : r[0] : Choose(w, r.data(), s.data(), (long) r.size(), ours, n);
 }
 
 #define CHECK(x) do if (!(x)) { printf("line %d: %s\n", __LINE__, #x); return 1; } while (0)
@@ -72,6 +74,22 @@ main(int argc, char** argv)
 	o = word("yqzz", 4); CHECK(Choose(&w, r, s, 2, &o, 1) == r[1]);
 	char degree[] = "\xa1" "F", of[] = "of"; char* f2[] = { degree, of }; const UniChar s2[] = { 134, 296 };
 	CHECK(Sure(&w, f2, s2, 2)); degree[1] = 'f'; CHECK(!Sure(&w, f2, s2, 2));		// (ours has no degree sign)
+
+	// a degree sign and its letter
+	char k[] = "\xa1" "K", f[] = "\xa1" "F", c[] = "\xa1" "C.", all[] = "90" "\xa1" "K", other[] = "80" "\xa1" "F", right[] = "90" "\xa1" "C";
+	{ char* g[] = { k, of, c, f }; UniChar a[] = { 120, 130, 140, 270 }; CHECK(Degrees(g, a, 4) == f && Sure(&w, g, a, 4)); a[3] = 271; CHECK(Degrees(g, a, 4) == nullptr); }
+	{ char* g[] = { all, other, right }; const UniChar a[] = { 0, 10, 20 }; CHECK(Degrees(g, a, 3) == right); CHECK(Degrees(g + 1, a, 2) == nullptr); }
+	{ char sign[] = "\xa1", none[] = ""; char* g[] = { sign, f }; const UniChar a[] = { 0, 0 }; CHECK(Degrees(g, a, 2) == nullptr); g[0] = none; CHECK(Degrees(g, a, 2) == nullptr); g[0] = of; CHECK(Degrees(g, a, 2) == nullptr); }
+	// odd endings
+	for (const char* s : { "", ".", "a", "a.", "a...", "a?!", "a??", "a!?!", "a.\"", "a,\"", "a?'", "a\".", "a\";", "a'\"", "don't", "a.)", "a).", ".com", "it's?", "\"" }) CHECK(!OddEnding(s));
+	for (const char* s : { "a;\"", "a,?", "a?.", "a,.", "a.;", "a:.", "a;;", "a:'", "a,.\"", "a\",?" }) CHECK(OddEnding(s));
+	{ WholeWord g[] = { word("a;\"", 1), word("b", 0), word("c", 0), word("d,?", -3), word("e", -4) }; Settle(g, 5);
+	  const char* want[] = { "b", "c", "a;\"", "e", "d,?" }; for (int i = 0; i < 5; i++) CHECK(Equal(g[i].fText, want[i])); CHECK(g[2].fScore == -65536 && g[1].fScore == 0); Settle(g, 0); }
+	// a long word may be less sure
+	{ char t[] = "xyoooo"; char* g[] = { t }; const UniChar a[] = { 300 }; WholeWord o1 = word("ooo", -11.9); CHECK(Choose(&w, g, a, 1, &o1, 1) == o1.fText);
+	  o1.fScore = -13 * 65536; CHECK(Choose(&w, g, a, 1, &o1, 1) == t); }
+	{ const WordLists ten({ { "oooooooooo", 0 } }, {}, {}); char t[] = "xyoooo"; char* g[] = { t }; const UniChar a[] = { 300 }; WholeWord o1 = word("oooooooooo", -14.9);
+	  CHECK(Choose(&ten.fWords, g, a, 1, &o1, 1) == o1.fText); o1.fScore = -15 * 65536 - 65; CHECK(Choose(&ten.fWords, g, a, 1, &o1, 1) == t); }
 
 	// cutting: a piece is read as what stands under its first stroke's left, "?" for more than was meant
 	struct Case { std::vector<int> fLefts; const char* fWant; double fChance; const char* fSay; int fMost; };

@@ -226,6 +226,23 @@ EndLog(Join* j)
 	Rom<void>(kDisposPtr, (void*) log);
 }
 
+// `chosen` into `list`, `second` (if any), then Rosetta's others ==> how many
+static Word
+InOrder(const char* chosen, const char* second, char** words, const UniChar* scores, Word count, const char** list, UniChar* with)
+{
+	Word m = 0;
+	list[m] = chosen; with[m++] = scores[0];
+	if (second != nullptr && !Equal(second, chosen)) list[m] = second, with[m++] = scores[0];
+	const Word first = m;
+	for (Word i = 0; i < count && m < kMost; i++)
+	{
+		bool said = false;
+		for (Word j = 0; j < first; j++) said = said || Equal(list[j], words[i]);
+		if (!said) list[m] = words[i], with[m++] = scores[i];
+	}
+	return m;
+}
+
 // ==> how many guesses are in `list`, the better first; 0: as they are. `ours` has one more place, for words cut
 static Word
 Better(Join* join, Word self, char** words, UniChar* scores, Word strokes, Word count, Told* told, WholeWord* ours, long* read, const char** list, UniChar* with)
@@ -236,7 +253,11 @@ Better(Join* join, Word self, char** words, UniChar* scores, Word strokes, Word 
 	if (!after && Sure(&join->fWords, words, scores, (long) count))
 	{
 		told->fWhat = kSure;
-		return 0;
+		const char* degrees = Degrees(words, scores, (long) count);
+		if (degrees == nullptr) return 0;
+		Tell(told->fChosen, degrees);
+		told->fWhat = kChanged;
+		return InOrder(degrees, nullptr, words, scores, count, list, with);
 	}
 	const Word start = Rom<Word>(kTicks);
 	WholeWord& cut = ours[kOurs]; cut.fText[0] = 0;
@@ -253,6 +274,7 @@ Better(Join* join, Word self, char** words, UniChar* scores, Word strokes, Word 
 		for (Word i = 0; i < count && m < kMost; i++) list[m] = words[i], with[m++] = scores[i];
 		return m;
 	}
+	Settle(ours, n);
 	if (after)
 	{
 		Tell(told->fOurs, ours[0].fText);
@@ -268,18 +290,7 @@ Better(Join* join, Word self, char** words, UniChar* scores, Word strokes, Word 
 	const char* chosen = Choose(&join->fWords, words, scores, (long) count, ours, n);
 	Tell(told->fOurs, ours[0].fText); Tell(told->fChosen, chosen);
 	told->fWhat = Equal(chosen, words[0]) ? kAgreed : kChanged;
-	// the chosen one, our best, then Rosetta's
-	Word m = 0;
-	list[m] = chosen; with[m++] = scores[0];
-	if (!Equal(ours[0].fText, chosen)) list[m] = ours[0].fText, with[m++] = scores[0];
-	const Word first = m;
-	for (Word i = 0; i < count && m < kMost; i++)
-	{
-		bool said = false;
-		for (Word j = 0; j < first; j++) said = said || Equal(list[j], words[i]);
-		if (!said) list[m] = words[i], with[m++] = scores[i];
-	}
-	return m;
+	return InOrder(chosen, ours[0].fText, words, scores, count, list, with);
 }
 
 HIDDEN void

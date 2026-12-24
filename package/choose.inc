@@ -1,7 +1,7 @@
 // Which of Rosetta's guesses and the ink reader's goes first: for join.cpp.
 // The choice (the weights of newton-re's WordChooser.cpp): 1024 is 1
 enum { kOurs = 5, kLanguage = 154, kInk = 205, kNotOurs = 8 * 1024, kNotRosettas = 150, kInkScore = 900, kNoWord = -14131, kListed = -9 * 1024,
-	kUnsure = -12 * 1024 };			// (a best guess of ours under it says nothing; at -8 four of 226 right words were lost)
+	kUnsure = -12 * 1024, kUnsureLetter = -1536 };	// (a best guess of ours under kUnsure, and under kUnsureLetter for each letter, says nothing)
 
 /*---- choosing ----*/
 
@@ -68,10 +68,59 @@ Sure(const SmallWords* w, char** words, const UniChar* scores, long count)
 	return true;
 }
 
+// Whether a word ends in marks nobody writes together (;" or ,?): what is left of a hurried last letter is easily read so. Fine are any one, dots,
+// ! and ? in any order, and a quotation mark or bracket after . , ? ! or before any.
+static bool
+OddEnding(const char* s)
+{
+	const auto closes = [](char c) { return c == '"' || c == '\'' || c == ')'; };
+	const auto asks = [](char c) { return c == '?' || c == '!'; };
+	for (long i = Size(s) - 1; i > 0; i--)
+	{
+		const char a = s[i - 1], b = s[i];
+		if (!(IsMark(a) || closes(a)) || !(IsMark(b) || closes(b))) return false;
+		if (!closes(a) && !(a == '.' && b == '.') && !(asks(a) && asks(b)) && !(closes(b) && (asks(a) || a == '.' || a == ','))) return true;
+	}
+	return false;
+}
+
+// our guesses with odd endings made less likely, and put in order again
+enum { kOddEnding = 2 * 65536 };
+static void
+Settle(WholeWord* ours, long count)
+{
+	for (long i = 0; i < count; i++)
+		if (OddEnding(ours[i].fText)) ours[i].fScore -= kOddEnding;
+	for (long i = 1; i < count; i++)
+		for (long j = i; j > 0 && ours[j].fScore > ours[j - 1].fScore; j--) { const WholeWord w = ours[j]; ours[j] = ours[j - 1]; ours[j - 1] = w; }
+}
+
+// A degree sign has C or F after it: a degree and K, say, ==> Rosetta's guess that differs in that letter alone, if it is near; nullptr for none
+enum { kDegreeGap = 150 };
+static const char*
+Degrees(char** words, const UniChar* scores, long count)
+{
+	const char* first = words[0]; long at = 0;
+	while (first[at] != 0 && (Byte) first[at] != kDegree) at++;
+	if (first[at] == 0 || !IsLetter(first[++at]) || first[at] == 'C' || first[at] == 'F') return nullptr;
+	for (long i = 1; i < count; i++)
+	{
+		const char* s = words[i]; long j = 0;
+		while (first[j] != 0 && (j == at ? s[j] == 'C' || s[j] == 'F' : s[j] == first[j])) j++;
+		if (first[j] == 0 && s[j] == 0 && scores[i] <= scores[0] + kDegreeGap) return s;
+	}
+	return nullptr;
+}
+
 static const char*
 Choose(const SmallWords* w, char** words, const UniChar* scores, long count, const WholeWord* ours, long ourCount)
 {
-	if (ourCount > 0 && ours[0].fScore >> 6 < kUnsure) ourCount = 0;
+	if (ourCount > 0 && ours[0].fScore >> 6 < kUnsure)
+	{
+		long letters = 0;
+		for (const char* p = ours[0].fText; *p != 0; p++) letters += IsLetter(*p);
+		if (ours[0].fScore >> 6 < kUnsureLetter * letters) ourCount = 0;
+	}
 	const char* best = words[0]; int32_t least = 0;
 	for (long i = 0; i < count; i++)
 	{
