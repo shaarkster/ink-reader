@@ -1,6 +1,7 @@
 // Which of Rosetta's guesses and the ink reader's goes first: for join.cpp.
 // The choice (the weights of newton-re's WordChooser.cpp): 1024 is 1
-enum { kOurs = 5, kLanguage = 154, kInk = 205, kNotOurs = 8 * 1024, kNotRosettas = 150, kInkScore = 900, kNoWord = -14131, kListed = -9 * 1024 };
+enum { kOurs = 5, kLanguage = 154, kInk = 205, kNotOurs = 8 * 1024, kNotRosettas = 150, kInkScore = 900, kNoWord = -14131, kListed = -9 * 1024,
+	kUnsure = -12 * 1024 };			// (a best guess of ours under it says nothing; at -8 four of 226 right words were lost)
 
 /*---- choosing ----*/
 
@@ -61,12 +62,17 @@ Value(const SmallWords* w, const char* s, int32_t score, const WholeWord* ours, 
 	return ((score * 10486) >> 10) - ((kLanguage * Language(w, s)) >> 10) + ((kInk * far) >> 10);
 }
 
-// Rosetta's word needs no asking: a listed one, likely, and no other word near it (of 226 words 64, all of them right)
-enum { kSureScore = 100, kSureGap = 120 };
+// Rosetta's word needs no asking: a listed one, likely, and no other word near it (a gap of 120 let "Re" for "the" through, with "Be" 132 after),
+// or one with a degree sign, which ours cannot write ("°F"; "°f" may be "of")
+enum { kSureScore = 100, kSureGap = 150, kDegree = 0xa1 };
 static bool
 Sure(const SmallWords* w, char** words, const UniChar* scores, long count)
 {
-	if (scores[0] > kSureScore || Language(w, words[0]) == kNoWord) return false;
+	bool degree = false, small = false;
+	for (const char* p = words[0]; *p != 0; p++) degree = degree || (Byte) *p == kDegree, small = small || (*p >= 'a' && *p <= 'z');
+	if (degree && !small) return true;
+	if (scores[0] > kSureScore) return false;
+	if (Language(w, words[0]) == kNoWord) return false;
 	for (long i = 1; i < count; i++)
 		if (scores[i] < scores[0] + kSureGap && !SameWord(words[i], words[0])) return false;
 	return true;
@@ -75,6 +81,7 @@ Sure(const SmallWords* w, char** words, const UniChar* scores, long count)
 static const char*
 Choose(const SmallWords* w, char** words, const UniChar* scores, long count, const WholeWord* ours, long ourCount)
 {
+	if (ourCount > 0 && ours[0].fScore >> 6 < kUnsure) ourCount = 0;
 	const char* best = words[0]; int32_t least = 0;
 	for (long i = 0; i < count; i++)
 	{
@@ -90,4 +97,23 @@ Choose(const SmallWords* w, char** words, const UniChar* scores, long count, con
 		if (v < least) least = v, best = ours[i].fText;
 	}
 	return best;
+}
+
+// What Rosetta leaves as ink, or takes for a number, is a word only if ours is sure of it. Drawings come as ink, too, and a word is found in
+// anything: 36 drawings were read as two letters at most, 400 numbers as a word of two letters or more with a chance of e^3.93 at most.
+enum { kInkLetters = 4, kInkChance = -4 * 65536, kNumberLetters = 2, kNumberChance = 17 * 16384, kInkWordScore = 500 };
+static bool
+IsWord(const char* s, long least)		// letters and marks alone, and letters enough
+{
+	long letters = 0;
+	for (; *s != 0; s++)
+		if (IsLetter(*s)) letters++;
+		else if (!IsMark(*s) && *s != '\'') return false;
+	return letters >= least;
+}
+
+static bool
+IsWordAfterAll(const WholeWord* ours, long count, bool ink)
+{
+	return count > 0 && ours[0].fScore >= (ink ? kInkChance : kNumberChance) && IsWord(ours[0].fText, ink ? kInkLetters : kNumberLetters);
 }

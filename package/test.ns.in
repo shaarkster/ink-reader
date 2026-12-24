@@ -1,7 +1,4 @@
-foreach p in GetPackages() do
-            if (BeginsWith(p.title, "InkJoin") or BeginsWith(p.title, "InkRead") or BeginsWith(p.title, "WordWatch")) and not StrEqual(p.title, "InkJoin@N@:cmrichmond") then
-              try SafeRemovePackage(p.id) onexception |evt.ex| do Print("join: cannot remove " & p.title);
-          SetUserConfig('inkJoinOn, true); if @SPACE@ >= 0 then begin SetUserConfig('letterSpaceCursiveOption, @SPACE@); ReadCursiveOptions(); end; Print("join: letter space " & GetUserConfig('letterSpaceCursiveOption));
+SetUserConfig('inkReaderOn, true); if @SPACE@ >= 0 then begin SetUserConfig('letterSpaceCursiveOption, @SPACE@); ReadCursiveOptions(); end; Print("join: letter space " & GetUserConfig('letterSpaceCursiveOption));
           local seen := app.seen, told := 0, turns := 0, out := MakeBinary(128, 'seen), again, start;
           again := func() begin
             try

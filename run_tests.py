@@ -61,6 +61,9 @@ def main():
                  '--words', os.path.join(tmp, 'small-words.bin'), '--clang', a.clang, '--linker', a.linker,
                  '-o', os.path.join(tmp, name + '.pkg'), *options)
         together(*jobs, (reader, 'InkReader', 'full'), (reader, 'SmallReader', 'small'))
+        choose = os.path.join(tmp, 'choose')
+        step('the choice compiled', *clang, *CHECKED, 'package/test_choose.cpp', 'small/SmallReader.cpp', '-o', choose)
+        step('the choice', choose, tmp)
         if not shutil.which(linker[0]):
             print('not tried: the package (no %s: --linker)' % linker[0])
             return

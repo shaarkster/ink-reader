@@ -1,24 +1,22 @@
-part := {app: '|InkJoin@N@:cmrichmond|, text: "Rosetta + Ink", theForm: ijBase, installScript: ijInstall, removeScript: ijRemove};
+part := {app: '|InkReader:cmrichmond|, text: "Rosetta + Ink", icon: ijIcon, theForm: ijBase, installScript: ijInstall, removeScript: ijRemove, deletionScript: ijDelete};
+ijIcon := {bounds: {left: 0, top: 0, right: 32, bottom: 32}, bits: bitmap('bits, "icon-bits.png"), mask: bitmap('bits, "icon-mask.png")};
 ijCode := binary('nativeModule, "join.bin");
 ijNet := binary('network, "network.bin");
 ijWords := binary('words, "words.bin");
 ijOn := {class: 'BinCFunction, code: ijCode, numArgs: 2, offset: @Install@};
 ijOff := {class: 'BinCFunction, code: ijCode, numArgs: 2, offset: @Remove@};
 ijSeen := {class: 'BinCFunction, code: ijCode, numArgs: 2, offset: @Seen@};
-// Off until the writer switches it on; the choice is kept (inkJoinOn of the user configuration)
+ijLog := {class: 'BinCFunction, code: ijCode, numArgs: 2, offset: @LogWords@};
+// Off until the writer switches it on; the choice is kept (inkReaderOn of the user configuration)
 ijInstall := func(partFrame)
   begin
     partFrame.ijForm := partFrame.theForm;	// for ijRemove, which has no _proto left
     AddDelayedCall(func() begin
       try
         begin
-          local app := GetRoot().|InkJoin@N@:cmrichmond|;
-          // an older one of these goes
-          foreach p in GetPackages() do
-            if BeginsWith(p.title, "InkJoin") and not StrEqual(p.title, "InkJoin@N@:cmrichmond") then
-              try SafeRemovePackage(p.id) onexception |evt.ex| do Print("join: cannot remove " & p.title);
+          local app := GetRoot().|InkReader:cmrichmond|;
           @TEST@
-          if app and GetUserConfig('inkJoinOn) then app:Turn(true);
+          if app and GetUserConfig('inkReaderOn) then app:Turn(true);
         end
       onexception |evt.ex| do Print("join: error " & CurrentException().name & " " & CurrentException().error);
     end, nil, 2000);
@@ -35,9 +33,52 @@ ijRemove := func(partFrame)
         Print("join: package going, off " & (call off with (form.network, form.words)));
       end;
   end;
-ijBase := {_proto: @protoApp, appSymbol: '|InkJoin@N@:cmrichmond|, title: "Rosetta + Ink", declareSelf: 'base,	// (protoApp's close box wants that name; a check box has a base of its own, so ijChoice asks the root for the app)
-  viewBounds: {left: 0, top: 0, right: 220, bottom: 150}, on: ijOn, off: ijOff, seen: ijSeen, network: ijNet, words: ijWords,
-  stepAllocateContext: [|Array|: 'state, ijState, 'choice, ijChoice], state: nil, choice: nil,
+ijLater := func(turn) begin local app := GetRoot().|InkReader:cmrichmond|; if app then app:WatchLog(turn); end;
+// Deleted by its owner: what was logged goes too
+ijDelete := func()
+  foreach store in GetStores() do
+    begin
+      local soup := store:GetSoup("InkReader:cmrichmond");
+      if soup and not store:IsReadOnly() then begin soup:RemoveFromStoreXmit(nil); Print("join: log deleted " & (if store:GetSoup("InkReader:cmrichmond") then "no" else "yes")); end;
+    end;
+ijBase := {_proto: @protoApp, appSymbol: '|InkReader:cmrichmond|, title: "Rosetta + Ink", declareSelf: 'base,	// (protoApp's close box wants that name; a check box has a base of its own, so ijChoice asks the root for the app)
+  viewBounds: {left: 0, top: 0, right: 220, bottom: 180}, on: ijOn, off: ijOff, seen: ijSeen, keep: ijLog, network: ijNet, words: ijWords,
+  stepAllocateContext: [|Array|: 'state, ijState, 'choice, ijChoice, 'logChoice, ijLogChoice], state: nil, choice: nil, logChoice: nil,
+  kLogName: "InkReader:cmrichmond", kLogWords: 300, logTurn: 0, later: ijLater,
+  // the words waiting go to the soup, which keeps the newest kLogWords
+  MoveLog: func()
+    begin
+      local f := keep, size := call f with (2, nil), soup, word, c, e, n;
+      if size <= 0 then return;
+      soup := GetDefaultStore():GetSoup(kLogName);
+      if not soup then soup := GetDefaultStore():CreateSoupXmit(kLogName, [], nil);
+      while size > 0 do
+        begin
+          word := MakeBinary(size, 'inkword);
+          call f with (3, word);
+          StuffLong(word, 12, Time());
+          soup:AddXmit({word: word}, nil);
+          size := call f with (2, nil);
+        end;
+      c := soup:Query(nil); n := c:CountEntries() - kLogWords;
+      while n > 0 and (e := c:Entry()) do begin EntryRemoveFromSoupXmit(e, nil); c:Next(); n := n - 1; end;
+    end,
+  // every three seconds, until the log is switched off (a new turn), or the package goes
+  WatchLog: func(turn)
+    if turn = logTurn then
+      begin
+        try :MoveLog() onexception |evt.ex| do Print("join: log error " & CurrentException().name & " " & CurrentException().error);
+        AddDelayedCall(EnsureInternal(later), [turn], 3000);
+      end,
+  Log: func(want)
+    begin
+      local f := keep, r;
+      if not want then try :MoveLog() onexception |evt.ex| do nil;
+      r := call f with (if want then 1 else 0, nil);
+      logTurn := logTurn + 1;
+      if r > 0 then :WatchLog(logTurn);
+      return r;
+    end,
   // ==> whether it is as asked
   Turn: func(want)
     begin
@@ -54,14 +95,25 @@ ijBase := {_proto: @protoApp, appSymbol: '|InkJoin@N@:cmrichmond|, title: "Roset
       return "On. Words: " & n & "\nThe last one:\nRosetta: " & ExtractCString(out, 0) & "\nInk: " & ExtractCString(out, 40) & "\nWritten: " & ExtractCString(out, 80);
     end,
   viewSetupDoneScript: func() begin SetValue(state, 'text, :Status()); inherited:?viewSetupDoneScript(); end,
-  stepChildren: [|Array|: ijChoice, ijState]};
+  stepChildren: [|Array|: ijChoice, ijLogChoice, ijState]};
 ijChoice := {preallocatedContext: 'choice, _proto: @protoCheckBox, text: "Read with Rosetta and Ink", viewBounds: {left: 10, top: 22, right: 210, bottom: 38},
-  viewSetupFormScript: func() begin viewValue := if GetUserConfig('inkJoinOn) then true else nil; end,
+  viewSetupFormScript: func() begin viewValue := if GetUserConfig('inkReaderOn) then true else nil; end,
   valueChanged: func()
     begin
-      local app := GetRoot().|InkJoin@N@:cmrichmond|;
-      SetUserConfig('inkJoinOn, viewValue);
+      local app := GetRoot().|InkReader:cmrichmond|;
+      if not viewValue then app.logChoice:SetCheck(nil);
+      SetUserConfig('inkReaderOn, viewValue);
       if not app:Turn(viewValue) then GetRoot():Notify(3, "Rosetta + Ink", "This Newton's Rosetta is not as expected, so nothing was changed.");
       SetValue(app.state, 'text, app:Status());
     end};
-ijState := {preallocatedContext: 'state, _proto: @protoStaticText, text: "", viewJustify: 0, viewBounds: {left: 10, top: 44, right: 210, bottom: 124}};
+// For finding out why a word was misread; off after a restart. What was logged stays, the newest kLogWords, until the package is deleted
+ijLogChoice := {preallocatedContext: 'logChoice, _proto: @protoCheckBox, text: "Log handwriting", viewBounds: {left: 10, top: 40, right: 210, bottom: 56},
+  viewSetupFormScript: func() begin local f := GetRoot().|InkReader:cmrichmond|.keep; viewValue := if (call f with (-1, nil)) > 0 then true else nil; end,
+  valueChanged: func()
+    begin
+      local app := GetRoot().|InkReader:cmrichmond|, r := app:Log(viewValue);
+      if viewValue then
+        if r > 0 then GetRoot():Notify(3, "Rosetta + Ink", "What you write is now logged on this Newton, passwords too, until you switch this off. Deleting this package deletes the log.")
+        else begin viewValue := nil; GetRoot():Notify(3, "Rosetta + Ink", if r = -10 then "Switch on the reading first." else "There is not enough memory for a log."); end;
+    end};
+ijState := {preallocatedContext: 'state, _proto: @protoStaticText, text: "", viewJustify: 0, viewBounds: {left: 10, top: 62, right: 210, bottom: 152}};

@@ -10,11 +10,11 @@ Inputs
     neither is in the repository.  clang++ and LLVM's linker, 18 or later;
     Python 3.9 or later.
 Output
-    The package file (-o, default build/InkJoin<number>.pkg); the same
+    The package file (-o, default build/InkReader.pkg, with --einstein build/InkReader-einstein.pkg); the same
     inputs and compiler give the same bytes.
 Invocation
     python3 package/build.py --network small-model.bin --words small-words.bin
-        [--number N] [--einstein] [--clang PROGRAM] [--linker "PROGRAM ARGUMENT"] [-o OUT.pkg]
+        [--einstein] [--clang PROGRAM] [--linker "PROGRAM ARGUMENT"] [-o OUT.pkg]
     --einstein leaves out the instructions the Einstein emulator has not.
     A trial (--test N): puts itself on, tells every word in the log for N half
     seconds, then removes itself (--end remove), switches itself off (--end
@@ -33,9 +33,10 @@ FLAGS = '''-target armebv4-none-eabi -mfloat-abi=soft -ffreestanding -fPIC -fvis
     -fno-unwind-tables -fno-jump-tables -fwrapv -O2 -Wall -Wextra -ffunction-sections -std=c++17'''.split()
 LAYOUT = '''SECTIONS { . = 0; .text : { *(.text*) *(.rodata*) } .data : { *(.data*) *(.bss*) *(.got*) }
     /DISCARD/ : { *(.ARM*) *(.comment) *(.note*) } }'''
-ENTRIES = ('Install', 'Remove', 'Seen')
+ENTRIES = ('Install', 'Remove', 'Seen', 'LogWords')
+NAME, VERSION = 'InkReader:cmrichmond', 1        # a Newton refuses a package of the same name and version as one it has
 DATE = 3880828800        # 2026-12-23, in seconds from 1904: fixed, so a build can be repeated
-ENDS = {'remove': 'foreach p in GetPackages() do if StrEqual(p.title, "InkJoin@N@:cmrichmond") then '
+ENDS = {'remove': 'foreach p in GetPackages() do if StrEqual(p.title, "InkReader:cmrichmond") then '
                   'begin Print("join: removing"); SafeRemovePackage(p.id) end',
         'off': 'app:Turn(nil)', 'stay': ''}
 # long multiplications; halfwords and signed bytes with a register for the offset
@@ -101,32 +102,32 @@ def machine_code(clang, linker, einstein):
     return code, {e: places[e] for e in ENTRIES}
 
 
-def script(places, number, test=None, end='stay', space=-1):
+def script(places, test=None, end='stay', space=-1):
     trial = ''
     if test is not None:
         trial = (HERE / 'test.ns.in').read_text(encoding='ascii')
         for mark, value in (('@TURNS@', str(test)), ('@END@', ENDS[end]), ('@SPACE@', str(space))):
             trial = trial.replace(mark, value)
-    text = (HERE / 'app.ns.in').read_text(encoding='ascii').replace('@TEST@', trial).replace('@N@', str(number))
+    text = (HERE / 'app.ns.in').read_text(encoding='ascii').replace('@TEST@', trial)
     for name, place in places.items():
         text = text.replace('@%s@' % name, str(place))
     return text
 
 
-def package(code, places, network, words, number, **trial):
+def package(code, places, network, words, **trial):
     """==> the package's bytes."""
     with tempfile.TemporaryDirectory() as tmp:
-        for name, data in (('join.bin', code), ('network.bin', network), ('words.bin', words)):
+        for name, data in (('join.bin', code), ('network.bin', network), ('words.bin', words),
+                           *((n, (HERE / n).read_bytes()) for n in ('icon-bits.png', 'icon-mask.png'))):
             (Path(tmp) / name).write_bytes(data)
-        part = Source(script(places, number, **trial), tmp).value('part')
-    return pack(part, 'InkJoin%d:cmrichmond' % number, "The ink reader's contributors", 'Rosetta + Ink', 1, DATE)
+        part = Source(script(places, **trial), tmp).value('part')
+    return pack(part, NAME, "The ink reader's contributors", 'Rosetta + Ink', VERSION, DATE)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--network', required=True, type=Path)
     ap.add_argument('--words', required=True, type=Path)
-    ap.add_argument('--number', type=int, default=1)
     ap.add_argument('--einstein', action='store_true')
     ap.add_argument('--clang', default=os.environ.get('CLANG', 'clang++'))
     ap.add_argument('--linker', default=os.environ.get('LLD', 'ld.lld'))
@@ -143,10 +144,10 @@ def main():
         sys.exit('build.py: not a small network and a small word list (tools/small_model.py, tools/small_words.py)')
     code, places = machine_code(shlex.split(a.clang), shlex.split(a.linker), a.einstein)
     try:
-        data = package(code, places, network, words, a.number, test=a.test, end=a.end, space=a.space)
+        data = package(code, places, network, words, test=a.test, end=a.end, space=a.space)
     except ScriptError as e:
         sys.exit('build.py: app.ns.in: %s' % e)
-    out = a.output or ROOT / 'build' / ('InkJoin%d.pkg' % a.number)
+    out = a.output or ROOT / 'build' / ('InkReader-einstein.pkg' if a.einstein else 'InkReader.pkg')
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(data)
     print('build.py: %d bytes of code, %d in all -> %s' % (len(code), len(data), out))

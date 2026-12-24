@@ -19,6 +19,7 @@ def load(name, path):
 
 build = load('build_package', 'package/build.py')
 small_words = load('small_words', 'tools/small_words.py')
+read_log = load('read_log', 'tools/read_log.py')
 S = Symbol
 
 
@@ -50,19 +51,43 @@ class Script(unittest.TestCase):
 
 
 class Package(unittest.TestCase):
-    PLACES = {'Install': 4, 'Remove': 8, 'Seen': 12}
+    PLACES = {'Install': 4, 'Remove': 8, 'Seen': 12, 'LogWords': 16}
 
     def test_the_package(self):
-        make = lambda **trial: build.package(b'code', self.PLACES, b'network', b'words', 3, **trial)
+        make = lambda **trial: build.package(b'code', self.PLACES, b'network', b'words', **trial)
         data = make()
         self.assertEqual(data, make())
         head, part = unpack(data)
-        self.assertEqual((head['name'], head['size']), ('InkJoin3:cmrichmond', len(data)))
+        self.assertEqual((head['name'], head['version'], head['size']), ('InkReader:cmrichmond', 1, len(data)))
         form = part[S('theForm')]
         self.assertEqual([form[S(n)][S('offset')] for n in ('on', 'off', 'seen')], [4, 8, 12])
         self.assertEqual((form[S('on')][S('code')].data, form[S('network')].data, form[S('words')].data), (b'code', b'network', b'words'))
         for end in build.ENDS:
             self.assertGreater(len(make(test=10, end=end, space=5)), len(data))
+
+
+class Log(unittest.TestCase):
+    POINTS = [0x80000000 | 80 << 16 | 40, 81 << 16 | 0xfff8, 0x80000000 | 0x7ff8 << 16]
+
+    def record(self, number, when, chosen='caf\u00e9', points=POINTS):
+        text = lambda t: t.encode('mac_roman').ljust(len(t) // 4 * 4 + 4, b'\0')
+        body = text(chosen) + struct.pack('>I', 147) + text('tke') + struct.pack('>i', -65536) + text(chosen)
+        return b'WORD' + struct.pack('>8I', 9 + len(body) // 4 + len(points), number, when, 3, 30 << 16 | 2, 1, 1, len(points)) + body + struct.pack('>%dI' % len(points), *points)
+
+    def test_a_log(self):
+        a, b, c = self.record(2, 7), self.record(1, 7), self.record(9, 6, 'was', [])
+        found = read_log.records(b'xxxWORD' + a + b'x' + b + a[:20] + b'WORDWORD' + c + a + b'WOR')
+        self.assertEqual([r[:2] for r in found], [(6, 9), (7, 1), (7, 2)])
+        self.assertEqual(found[2][2:], (3, 2, 30, 'caf\u00e9', [('tke', 147)], [('caf\u00e9', -65536)], tuple(self.POINTS)))
+        self.assertEqual(read_log.strokes(self.POINTS), '10.0 5.0 0 0\n10.125 -1.0 10 1\n-1.0 0.0 20 0\n')
+
+    def test_damaged(self):
+        good = self.record(1, 7)
+        for i in range(len(good) // 4):
+            read_log.records(good[:4 * i])
+            for v in (0, 1, 0x7fffffff, 0xffffffff):
+                read_log.records(good[:4 * i] + struct.pack('>I', v) + good[4 * i + 4:])
+        self.assertEqual(read_log.records(good[:-1]), [])
 
 
 class Words(unittest.TestCase):

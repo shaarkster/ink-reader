@@ -4,10 +4,25 @@ Rosetta reads a word, the small ink reader reads the same strokes, and the
 likelier word goes first. The icon "Rosetta + Ink" in Extras has one switch.
 It is off until you switch it on, and then stays on after a restart.
 
-    python3 package/build.py --network small-model.bin --words small-words.bin --number 1 [--einstein]
+    python3 package/build.py --network small-model.bin --words small-words.bin [--einstein]
 
 `--einstein` leaves out instructions the Einstein emulator does not have.
+The package is `InkReader:cmrichmond`, version 1. Delete the one a Newton has
+before you install another of the same version.
 `build.py` lists the other options.
+
+## Log handwriting
+
+For finding out why a word was misread. While this is ticked, each word's
+strokes, both readers' guesses and the word chosen go to a soup,
+`InkReader:cmrichmond` on the default store, within about three seconds. It
+keeps the newest 300 words. It is off after a restart; the words stay until
+the package is deleted.
+
+    python3 tools/read_log.py einstein.flash -o words
+
+reads it from Einstein's store, which may be in use. **It logs passwords too**,
+and a store erases late: what is deleted can be found in its bytes for a while.
 
 ## Where it works
 
@@ -28,6 +43,13 @@ as expected, nothing is changed.
   how common a word is.
 - Rosetta is not questioned when its word is listed, likely, and no other is
   near it: 64 of 226 words in our test, all of them right.
+- What Rosetta leaves as ink, or takes for a number, becomes the ink reader's
+  word only if that is sure of it: four letters and a chance of e^-4, or two
+  letters and e^4.25. Of 36 drawings and 400 numbers none passed.
+- Words Rosetta took for one are cut at the gaps ("water on"), if Rosetta's guess is
+  no listed word, the ink reader reads the whole very badly (under e^-8) and
+  every piece well (over e^1, two letters or more). So "a" and "I" are not cut off.
+- Where Rosetta's first guess has a degree sign it stands: the ink reader has none.
 - The reader counts again only what changed by more than 1/32 since the move
   before (`STILL`). Of 226 words, right alone / with Rosetta: exact 214 / 213,
   1/32 213 / 214, 1/16 210 / 212, 1/8 205 / 207.
