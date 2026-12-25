@@ -78,6 +78,7 @@ The ink reader learned from handwriting and sentences that others shared freely:
 
 - **UJI Pen Characters (version 2)**: Prat, Castro, Llorens, Marzal and Vilar
 - **PluColl**: Lambert Schomaker
+- **Pen-Based Recognition of Handwritten Digits**: Alpaydin and Alimoglu
 - **Tatoeba**: the sentences used to make practice words
 
 And thanks to the people at Apple who made Rosetta. It is still a good partner.

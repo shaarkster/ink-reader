@@ -210,6 +210,7 @@ It is not yet known whether the ink reader can replace Rosetta completely. If it
 
 - **UJI Pen Characters, version 2**: Prat, Castro, Llorens, Marzal and Vilar. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). https://doi.org/10.24432/C58G7V
 - **PluColl**: Lambert Schomaker. CC BY 4.0. https://zenodo.org/records/7894283
+- **Pen-Based Recognition of Handwritten Digits**: Alpaydin and Alimoglu. CC BY 4.0. https://doi.org/10.24432/C5MG6K
 - **Tatoeba**, English sentences: CC BY 2.0 FR. https://tatoeba.org
 
 The word list in newton-re comes from the Newton's own word lists. The package holds no copy: it reads them in the Newton's ROM.
