@@ -12,7 +12,7 @@
 				letters, which is what makes it good at joined writing where
 				Rosetta is weak (docs/in-depth.md).
 
-				The network is a file made by tools/full_model.py and is not in the repository.  Nothing
+				The network is a file made by tools/full_model.py (network/model.bin is one).  Nothing
 				here waits, draws or touches the object heap: reading may
 				run on a thread of its own, one word at a time.
 

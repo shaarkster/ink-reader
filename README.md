@@ -32,8 +32,9 @@ goes into it where it can.
 
 ## What is not here
 
-A trained network, and any words. The networks so far are tuned to one
-person's hand. The small reader uses the word lists in the Newton's own ROM
+A network for the small reader, and any words. The full-size reader's
+network is here (`network/model.bin`): a general one, which has practised no
+one person's hand. The small reader's so far are tuned to one. The small reader uses the word lists in the Newton's own ROM
 (US 2.1, 717006), which every Newton it is for has. On a computer
 `readsmall` takes that ROM as a file, `rom.bin`, which newton-re's
 `extract_rom.py` makes, or a list of your own, as the full-size reader does; its
@@ -56,7 +57,7 @@ and Python 3.9 or later:
     python3 tools/full_words.py my-words.txt -o words.tsv      # "word<TAB>bonus" lines
     python3 tools/full_model.py my-model/ -o ink-model.bin     # needs PyTorch
     python3 tools/small_model.py my-model/ -o small-model.bin
-    build/host/readink ink-model.bin words.tsv word.strokes
+    build/host/readink network/model.bin words.tsv word.strokes      # or your ink-model.bin
     build/host/readsmall small-model.bin words.tsv word.strokes      # or rom.bin
 
 A `.strokes` file has a line for each point, `x y ms flag`: flag 0 the pen
@@ -68,8 +69,9 @@ down, 1 moved, 2 up. In a program, use `full/InkReader.h` or
 | | |
 |---|---|
 | `full/`, `small/` | the two readers, each with its test and a command to try it |
+| `network/` | the full-size reader's general network, and [what it learned from](network/CREDITS.txt) |
 | `package/` | the package: the join with Rosetta, its script, its builder |
 | `newton/` | a NewtonScript compiler and package writer, in Python; from the [Writing Collector](https://github.com/shaarkster/writing-collector), with `try` added |
 | `tools/` | make the networks and a word list; read the package's log and its notes |
 
-MIT License; see [the credits](CREDITS.md).
+MIT License; the network learned from data whose authors must be credited: see [the credits](CREDITS.md).

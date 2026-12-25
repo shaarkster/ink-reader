@@ -114,6 +114,17 @@ class Log(unittest.TestCase):
                 read_log.noted(self.NOTE[:i] + c + self.NOTE[i + 1:])
 
 
+class Network(unittest.TestCase):
+    """network/model.bin: whole (tools/full_model.py's header gives its length), its credits beside it."""
+    def test_whole(self):
+        data = (ROOT / 'network/model.bin').read_bytes()
+        name, version, letters, hidden, layers, inputs = struct.unpack('>4s5i', data[:24])
+        self.assertEqual((name, version), (b'NINK', 1))
+        gates = sum(2 * 4 * hidden * ((2 * hidden if n else inputs) + hidden + 1) for n in range(layers))
+        self.assertEqual(len(data), 24 + letters + 4 * (gates + (letters + 1) * (2 * hidden + 1)))
+        self.assertIn('CC BY 4.0', (ROOT / 'network/CREDITS.txt').read_text(encoding='utf-8'))
+
+
 class Words(unittest.TestCase):
     def run_full(self, *a):
         return subprocess.run([sys.executable, str(ROOT / 'tools/full_words.py'), *map(str, a)], capture_output=True, text=True, timeout=60)

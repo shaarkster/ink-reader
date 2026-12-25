@@ -16,8 +16,8 @@ Output: the file, big-endian on every host:
         (the gates in PyTorch's order: input, forget, cell, output)
     then the linear layer's weights, a column (letters + 1) for each of
     2 x hidden, and its biases; the blank is first
-A trained network carries the terms of what it was trained on, and is not
-in the repository.
+A trained network carries the terms of what it was trained on: those of the
+one in the repository are in network/CREDITS.txt.
 
 Invocation (PyTorch and NumPy needed):
     python3 tools/full_model.py <model folder> -o ink-model.bin

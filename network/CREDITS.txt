@@ -1,0 +1,14 @@
+The ink reader's general network (model.bin), trained 25 December 2026
+
+It learned from the data below and from no other handwriting. The samples were
+changed: letters were joined into words, slanted, stretched and squeezed.
+
+- UJI Pen Characters, version 2: Prat, Castro, Llorens, Marzal and Vilar.
+  CC BY 4.0. https://doi.org/10.24432/C58G7V
+- PluColl: Lambert Schomaker. CC BY 4.0. https://zenodo.org/records/7894283
+- Pen-Based Recognition of Handwritten Digits: Alpaydin and Alimoglu.
+  CC BY 4.0. https://doi.org/10.24432/C5MG6K
+- Tatoeba, English sentences: CC BY 2.0 FR. https://tatoeba.org
+
+CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+CC BY 2.0 FR: https://creativecommons.org/licenses/by/2.0/fr/
