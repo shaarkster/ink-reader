@@ -73,6 +73,21 @@ The other guesses are kept, so you can still pick a different word if the choice
 
 **What Rosetta still does.** It decides where words begin and end. The chooser also leaves numbers and lone punctuation marks to it.
 
+### The trained chooser
+
+About half of the words the pair still got wrong had been read right by one of the two, and then not chosen. So on 26 December a chooser was made that learns (`full/InkChooser.cpp`), for the full-size reader. It looks at 26 facts about each guess: how far either reader has it under its best, how sure they are, how common the word is, how long. What each fact is worth was learned from the writing of 39 people: 31 wrote real words, and the words of the other 8 were put together from their letters and joined writing.
+
+| Test, none of it learned from | Words | Rosetta | The chooser before | The trained one |
+|---|---|---|---|---|
+| Real words by 30 people | 1,764 | 68% | 84% | **90%** |
+| Put-together words, four other writers | 1,801 | 61% | 88% | **91%** |
+| The owner's saved words | 713 | 73% | 92% | 92% |
+
+- The real words are 30 short, common ones, so everyday writing should gain less. They were scored three times while the chooser was being made, though no choice was made by them.
+- For the owner it is neither better nor worse. The owner's words were looked at while it was made.
+- Dates and times are left to Rosetta. Other numbers no longer are.
+- It is not in use yet: newton-re and the package still have the choosers from before.
+
 ## Where the ideas came from
 
 Very little here is brand new. Most of it builds on work by other people, some of it decades old.
@@ -212,6 +227,7 @@ It is not yet known whether the ink reader can replace Rosetta completely. If it
 - **PluColl**: Lambert Schomaker. CC BY 4.0. https://zenodo.org/records/7894283
 - **Pen-Based Recognition of Handwritten Digits**: Alpaydin and Alimoglu. CC BY 4.0. https://doi.org/10.24432/C5MG6K
 - **Tatoeba**, English sentences: CC BY 2.0 FR. https://tatoeba.org
+- **ISGL Online and Offline Character Recognition Dataset**, for the trained chooser: Adeyanju, Omidiora, Fenwa, Babalola and Durodola. CC BY 4.0. https://doi.org/10.17632/n7kmd7t7yx.1
 
 The word list in newton-re comes from the Newton's own word lists. The package holds no copy: it reads them in the Newton's ROM.
 

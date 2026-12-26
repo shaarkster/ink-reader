@@ -60,7 +60,7 @@ def main():
             step('the package for ' + name, sys.executable, 'package/build.py', '--network', os.path.join(tmp, 'small-model.bin'),
                  '--clang', a.clang, '--linker', a.linker,
                  '-o', os.path.join(tmp, name + '.pkg'), *options)
-        together(*jobs, (reader, 'InkReader', 'full'), (reader, 'SmallReader', 'small'))
+        together(*jobs, (reader, 'InkReader', 'full'), (reader, 'InkChooser', 'full'), (reader, 'SmallReader', 'small'))
         choose = os.path.join(tmp, 'choose')
         step('the choice compiled', *clang, *CHECKED, 'package/test_choose.cpp', 'small/SmallReader.cpp', '-o', choose)
         step('the choice', choose)
