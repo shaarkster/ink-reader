@@ -86,7 +86,7 @@ About half of the words the pair still got wrong had been read right by one of t
 - The real words are 30 short, common ones, so everyday writing should gain less. They were scored three times while the chooser was being made, though no choice was made by them.
 - For the owner it is neither better nor worse. The owner's words were looked at while it was made.
 - Dates and times are left to Rosetta. Other numbers no longer are.
-- It is not in use yet: newton-re and the package still have the choosers from before.
+- newton-re uses it when none of the shared rules (`package/rules.inc`) settles a word, and leaves drawings alone. So it reads 89.7% of the real words there. The package still has the chooser from before.
 
 ## Where the ideas came from
 
