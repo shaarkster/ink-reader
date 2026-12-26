@@ -29,7 +29,8 @@ typedef double	(*InkWordChance)(void* context, const char* text, bool* listed);
 
 // The guesses, best first, 16 of each at most ==> the one to believe, as one of them spells
 // it; nil when there is none.  `other`: a guess that neither may have, a
-// repaired word say, or nil.  Rosetta keeps its dates and times.
+// repaired word say, or nil.  Some of Rosetta's best stand unweighed: dates, times,
+// a mark alone, a number it is sure of when the reader is not, a long word both have first.
 const char*		ChooseInkGuess(const InkGuess* rosettas, long rosettaCount, const InkGuess* ours, long ourCount,
 							   const char* other, InkWordChance chance, void* context);
 

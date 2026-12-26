@@ -12,20 +12,26 @@
 const long	kMostGuesses	= 16;		// of each
 const long	kLongestGuess	= 72;		// with its terminator
 
-// What each fact is worth, in the order of Value's
+// Where Rosetta's best stands unweighed (Stands)
+const double	kSureNumber		= 150;		// a number of this score or less, when the reader's best is under e^0
+const double	kCertainOther	= 2;		// one of score 0, when it is under e to this
+const size_t	kAgreedLength	= 5;		// a word this long that both have first
+
+// What each fact is worth, in the order of Value's.  Being further under a reader's best must cost
+// something at any length: a length's part of it (the last line) is less than the cost itself
 static const double	kWorth[] =
 {
-	-1.3715, -2.0836,							// Rosetta has it; the reader has it
-	1.0447, 1.3798, -0.4229,					// it is Rosetta's best, the reader's, both
-	-1.4455, -1.0961,							// how far under its best Rosetta has it, and the reader
-	-0.7191, 0.3639, -0.0279,					// Rosetta's best: its score; the reader's: its chance, and by its length
-	0.8160, 1.0767,								// how far each one's best is before its next
-	2.5382, -0.2935,							// how likely the word is; on the lists
-	-0.4924, -0.4877, 0.0058,					// a number; letters and digits; anything else but a word
-	-0.6629, -0.3284,							// a number Rosetta has, the reader has
-	-2.0812, -1.2267, -2.4996,					// one character; two, as the reader's best, as Rosetta's
-	0.6463, -0.5859,							// how likely the word is, as Rosetta's best, as the reader's
-	2.5564, 1.1620								// how far under, by its length: Rosetta's, the reader's
+	-5.1172, -2.0956,							// Rosetta has it; the reader has it
+	0.4572, 1.3212, -0.6720,					// it is Rosetta's best, the reader's, both
+	-1.7780, -1.0128,							// how far under its best Rosetta has it, and the reader
+	-0.8566, 0.4157, 0.0670,					// Rosetta's best: its score; the reader's: its chance, and by its length
+	0.4567, 0.6542,								// how far each one's best is before its next
+	2.2779, -0.0481,							// how likely the word is; on the lists
+	-0.2830, -0.3755, 0.0352,					// a number; letters and digits; anything else but a word
+	-0.6597, -0.0924,							// a number Rosetta has, the reader has
+	-2.1920, -1.5389, -2.0508,					// one character; two, as the reader's best, as Rosetta's
+	0.7594, -0.4585,							// how likely the word is, as Rosetta's best, as the reader's
+	1.3335, 0.7596								// how far under, by its length: Rosetta's, the reader's
 };
 const long	kFacts	= sizeof(kWorth) / sizeof(kWorth[0]);
 
@@ -117,6 +123,29 @@ Add(Candidate* all, long count, const char* text, int whose, double score)
 }
 
 
+// Whether Rosetta's best stands, whatever the facts are worth: a date or a time; and beside the reader's
+// best a mark alone, a number Rosetta is sure of and the reader is not of its own ("50" is not "so"),
+// and a long word both have first
+static bool
+Stands(const Candidate& rosettas, const Candidate* ours)
+{
+	if (IsDateOrTime(rosettas.fText))
+		return true;
+	if (ours == nullptr)
+		return false;
+	bool letters = false, digits = false;
+	for (const char* p = rosettas.fText; *p != 0; p++)
+	{
+		letters = letters || IsLetter(*p) || (*p >= 'A' && *p <= 'Z');
+		digits = digits || IsDigit(*p);
+	}
+	if (letters)
+		return ours == &rosettas && strlen(rosettas.fKey) >= kAgreedLength;
+	const double score = rosettas.fScore[0], chance = ours->fScore[1];
+	return !digits || (score <= kSureNumber && chance < 0) || (score <= 0 && chance < kCertainOther);
+}
+
+
 const char*
 ChooseInkGuess(const InkGuess* rosettas, long rosettaCount, const InkGuess* ours, long ourCount,
 			   const char* other, InkWordChance chance, void* context)
@@ -136,7 +165,7 @@ ChooseInkGuess(const InkGuess* rosettas, long rosettaCount, const InkGuess* ours
 	count = Add(all, count, other, -1, 0);
 	if (count == 0)
 		return nullptr;
-	if (best[0] >= 0 && IsDateOrTime(all[best[0]].fText))
+	if (best[0] >= 0 && Stands(all[best[0]], best[1] >= 0 ? &all[best[1]] : nullptr))
 		return all[best[0]].fText;
 
 	// each one's best score, and how far before the next word's

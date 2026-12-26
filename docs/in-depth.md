@@ -81,12 +81,13 @@ About half of the words the pair still got wrong had been read right by one of t
 |---|---|---|---|---|
 | Real words by 30 people | 1,764 | 68% | 84% | **90%** |
 | Put-together words, four other writers | 1,801 | 61% | 88% | **91%** |
-| The owner's saved words | 713 | 73% | 92% | 92% |
+| The owner's saved words | 713 | 73% | 92% | 93% |
 
-- The real words are 30 short, common ones, so everyday writing should gain less. They were scored three times while the chooser was being made, though no choice was made by them.
-- For the owner it is neither better nor worse. The owner's words were looked at while it was made.
-- Dates and times are left to Rosetta. Other numbers no longer are.
-- newton-re uses it when none of the shared rules (`package/rules.inc`) settles a word, and leaves drawings alone. So it reads 89.7% of the real words there. The package still has the chooser from before.
+- The real words are 30 short, common ones, so everyday writing should gain less. They were scored four times while the chooser was being made, though no choice was made by them.
+- For the owner it is about level. The owner's words were looked at while it was made.
+- The first one learned was tried on a tablet and read "surprises" as "Surprise". Taught mostly by short words, it no longer minded, in a long one, how far a guess was under a reader's best, and was worse at long words than the chooser before (244 of 303, not 260). Now being further under always costs something: 265.
+- Some of Rosetta's best guesses stand without being weighed: dates and times, a mark alone, a number it is sure of when the reader is not sure of its own guess, and a word of five letters or more that both readers have first. The last three came from notes written on a tablet, where "10%" had become "to" and "Tablet" "Talk".
+- newton-re uses it when none of the shared rules (`package/rules.inc`) settles a word, and leaves drawings alone. So it reads 89.1% of the real words there. The package still has the chooser from before.
 
 ## Where the ideas came from
 
@@ -216,6 +217,7 @@ From counting the work involved, a word should take at least half a second. That
 4. **Finding the words itself,** and telling writing from drawing. This is the biggest step towards replacing Rosetta.
 5. **Testing with other people.** A small Newton app, the [Writing Collector](https://github.com/shaarkster/writing-collector), has been made, which people could use to give samples of their writing.
 6. **Trying it on a real MessagePad 2100.**
+7. **Checking a word against your own letters.** You write the alphabet once, and the best guesses are drawn in your letters and compared with the ink. Tested, not built, and put aside until other people use the reader or close calls prove common: [The written alphabet](written-alphabet.md).
 
 It is not yet known whether the ink reader can replace Rosetta completely. If it can, the Newton will have a reader that can still be improved. If it cannot, the two already make a good pair.
 
