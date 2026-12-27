@@ -58,6 +58,19 @@ class Script(unittest.TestCase):
         self.assertEqual((head['name'], head['version'], back[S('b')], back[S('e')].data), ('T:x', 2, 'text', b'12345'))
         self.assertEqual(list(back[S('a')]), o[S('a')])
 
+    def test_equal_constants_are_one(self):
+        size = lambda o: len(pack({S('a'): o}, 'T:x', 'c', 'i'))
+        for make in (lambda n: {S('x'): n, S('y'): None}, lambda n: Array(S('odd'), [n, S('z')]), lambda n: Binary(S('bits'), b'123%d' % n)):
+            one, two = make(1), make(2)
+            self.assertEqual(size([one, make(1)]), size([one, one]))
+            self.assertGreater(size([one, two]), size([one, one]))
+            _, back = unpack(pack({S('a'): [one, make(1), two]}, 'T:x', 'c', 'i'))
+            got = back[S('a')]
+            self.assertIs(got[0], got[1])
+            self.assertIsNot(got[0], got[2])
+        self.assertGreater(size([Array(S('odd'), [1]), [1]]), size([[1], [1]]))
+        self.assertGreater(size([{S('x'): 1}, {S('y'): 1}]), size([{S('x'): 1}, {S('x'): 1}]))
+
 
 class Package(unittest.TestCase):
     PLACES = {'Install': 4, 'Remove': 8, 'Seen': 12, 'LogWords': 16}

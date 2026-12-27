@@ -93,6 +93,7 @@ class _Writer:
     def __init__(self, base):
         self.base, self.out = base, bytearray()
         self.symbols, self.maps, self.strings, self.placed = {}, {}, {}, {}
+        self.same = {}          # what is in a package cannot change: equal constants are one object
         self.keep = []          # (placed goes by id(): its objects must live)
 
     def _place(self, kind, cls, body):
@@ -122,6 +123,17 @@ class _Writer:
             self.maps[keys] = self._ref(self._place(ARRAY, flags << 2, struct.pack(">%dI" % len(words), *words)))
         return self.maps[keys]
 
+    @staticmethod
+    def _constant(o):
+        """==> what makes o equal to another; None: it holds more than symbols and immediates."""
+        if isinstance(o, Binary):
+            return BINARY, o.cls, bytes(o.data)
+        items = o.values() if isinstance(o, dict) else o
+        words = tuple(i if isinstance(i, Symbol) else immediate(i) for i in items)
+        if None in words:
+            return None
+        return (FRAME, tuple(o), words) if isinstance(o, dict) else (ARRAY, getattr(o, "cls", Symbol("array")), words)
+
     def add(self, o):
         """==> the word for o, which is laid out if it was not yet."""
         word = immediate(o)
@@ -138,16 +150,21 @@ class _Writer:
             return self.strings[o]
         if id(o) in self.placed:
             return self.placed[id(o)]
+        key = self._constant(o)
+        if key in self.same:
+            return self.same[key]
         self.keep.append(o)
         if isinstance(o, Binary):
             at = self._place(BINARY, 0, o.data)
-            self.placed[id(o)] = self._ref(at)
+            self.placed[id(o)] = self.same[key] = self._ref(at)
             self._set(at + 8, self.add(o.cls))
             return self._ref(at)
         # room first, the slots after: an object may hold itself
         items = list(o.values()) if isinstance(o, dict) else list(o)
         at = self._place(FRAME if isinstance(o, dict) else ARRAY, 0, bytes(4 * len(items)))
         self.placed[id(o)] = self._ref(at)
+        if key is not None:
+            self.same[key] = self._ref(at)
         if isinstance(o, dict):
             self._set(at + 8, self.map(tuple(o)))
         else:
