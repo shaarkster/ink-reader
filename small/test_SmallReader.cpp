@@ -16,6 +16,7 @@
 #define OpenWhole		OpenWhole2
 #define OpenSmallWords	OpenSmallWords2
 #define NextPlaces		NextPlaces2
+#define Root32			Root322
 #define WholeMoves		WholeMoves2
 #define CurveRoom		CurveRoom2
 #define WholeCurves		WholeCurves2
@@ -25,6 +26,7 @@
 #undef OpenWhole
 #undef OpenSmallWords
 #undef NextPlaces
+#undef Root32
 #undef WholeMoves
 #undef CurveRoom
 #undef WholeCurves
@@ -293,13 +295,13 @@ TestFull()
 	for (int sizes = 1; sizes <= 2; sizes++)			// with capitals too: more places in the lists for each beginning
 	{
 		Bytes tree = { 'a', 7 };
-		const int letters = 2 * sizes;
+		const int letters = 2 * sizes;			// (in the order of their bytes, as the ROM's are)
 		for (int level = 0; level < 60; level++)
 			for (int i = 0; i < letters; i++)
 			{
-				const bool last = i + 1 == letters;		// (what follows a letter begins with a q, which leads on to the next level)
-				tree.push_back((uint8_t) "oxOX"[i]), tree.push_back((uint8_t) (last ? 0x10 : 0x52));
-				tree.push_back('q'), tree.push_back((uint8_t) (level == 59 ? 0x20 : 0x60 | 4 * (letters - 1 - i)));
+				const bool last = i + 1 == letters;		// (what follows a letter begins with an A, which leads on to the next level)
+				tree.push_back((uint8_t) (sizes == 1 ? "ox" : "OXox")[i]), tree.push_back((uint8_t) (last ? 0x10 : 0x52));
+				tree.push_back('A'), tree.push_back((uint8_t) (level == 59 ? 0x20 : 0x60 | 4 * (letters - 1 - i)));
 			}
 		const SmallWords words = { { tree.data(), tree.data(), tree.data() } };
 		EXPECT(Common(words, "oxxo") == 1 && Common(words, std::string(60, 'x')) == 1 && Common(words, std::string(61, 'x')) == 0);

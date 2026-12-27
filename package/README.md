@@ -78,7 +78,7 @@ changed.
   "1970s". A lone digit of Rosetta's becomes "I" if the ink reader is as good
   as sure of it.
 - The reader takes each movement of the pen as one curve, some 13 a word, instead of
-  some 130 short steps. By a count of ARM instructions a word takes 10 million, not 75, and
+  some 130 short steps. By a count of ARM instructions a word takes 8 million, not 75, and
   55 KB of memory, not 227 (24 KB more while the curves are made). On a Boox Note Mini C, in
   Einstein, a word took 0.12 s, before 0.45 to 0.5. A real MessagePad is not timed yet.
 - Beside Rosetta, before / with curves and the rules here: 1,764 single words by 30 others 1,524 /

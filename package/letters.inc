@@ -20,16 +20,6 @@ LetterPlace(char c)
 	return c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'Z' ? c - 'A' + 10 : c >= 'a' && c <= 'z' ? c - 'a' + 36 : -1;
 }
 
-static int32_t
-Root32(uint32_t x)
-{
-	uint32_t root = 0;
-	for (uint32_t bit = 1u << 30; bit != 0; bit >>= 2)
-		if (x >= root + bit) x -= root + bit, root = (root >> 1) + bit;
-		else root >>= 1;
-	return (int32_t) root;
-}
-
 // One letter as it was written, its size and place no matter ==> its bytes in `out` (kLetterRoom), 0: a dot, or far too much ink
 static long
 MakeLetter(int32_t place, int32_t copy, const WholePoint* p, const long* counts, long strokes, uint8_t* out)
@@ -150,7 +140,7 @@ MakeSteps(const int32_t* moves, long n, Step* to)
 		int32_t dx = moves[0], dy = moves[1];
 		y += dy;
 		while (dx > 16383 || dx < -16383 || dy > 16383 || dy < -16383) dx >>= 1, dy >>= 1;
-		const int32_t length = Root32((uint32_t) (dx * dx + dy * dy)) + 1;
+		const int32_t length = (int32_t) Root32((uint32_t) (dx * dx + dy * dy)) + 1;
 		*to = (uint32_t) (((y - top) * 128 + high / 2) / high) << 24 | ((uint32_t) (dx * 64 / length) & 255) << 16 | ((uint32_t) (dy * 64 / length) & 255) << 8 | (moves[2] != 0);
 	}
 }

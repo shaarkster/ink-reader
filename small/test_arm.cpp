@@ -76,12 +76,12 @@ Run()
 	static int32_t rows[2][3 * 400];
 	static Step steps[2][400];
 	static uint16_t roots[kRoots];
-	// the words: any 60 of o, x, O and X, each with a q before it (as in test_SmallReader.cpp)
+	// the words: any 60 of O, X, o and x, each with an A before it, in the order of their bytes (as in test_SmallReader.cpp)
 	uint8_t* t = tree;
 	*t++ = 'a', *t++ = 7;
 	for (int level = 0; level < 60; level++)
 		for (int i = 0; i < 4; i++)
-			*t++ = (uint8_t) "oxOX"[i], *t++ = i == 3 ? 0x10 : 0x52, *t++ = 'q', *t++ = (uint8_t) (level == 59 ? 0x20 : 0x60 | 4 * (3 - i));
+			*t++ = (uint8_t) "OXox"[i], *t++ = i == 3 ? 0x10 : 0x52, *t++ = 'A', *t++ = (uint8_t) (level == 59 ? 0x20 : 0x60 | 4 * (3 - i));
 	const SmallWords words = { { tree, tree, tree } };
 	for (uint32_t i = 0, root = 0; i < kRoots; i++)
 	{

@@ -177,6 +177,17 @@ MakeSums(Whole* sums, const Whole* values, long n)
 		const Whole v = k < n ? values[k] : 0;
 		const Whole* const end = sums + made;
 		Whole* to = sums + made;
+#ifdef __arm__
+		if (made > 1)			// three at a time, a third fewer instructions than the compiler's
+		{
+			Whole* more = to + made;
+			for (const Whole* from = sums; from < end;)
+				__asm__("ldmia %0!, {r4, r5, r6}\n add r4, r4, %3\n add r5, r5, %3\n add r6, r6, %3\n stmia %1!, {r4, r5, r6}\n"
+						"add r4, r4, %3\n add r5, r5, %3\n add r6, r6, %3\n stmia %2!, {r4, r5, r6}" : "+r"(from), "+r"(to), "+r"(more) : "r"(v) : "r4", "r5", "r6", "memory");
+			made *= 3;
+			continue;
+		}
+#endif
 		for (const Whole* from = sums; from < end; to++)
 		{
 			Whole w = *from++ + v;
@@ -194,10 +205,24 @@ MakeSums(Whole* sums, const Whole* values, long n)
 	}
 }
 
+// to[g] += what the four tables have for each gate's codes
+__attribute__((noinline)) static void
+AddTables(Whole* to, const uint8_t* const* of, const Whole* sums, long gates, size_t apart)
+{
+	const uint8_t *p = of[0] + apart, *q = of[1] + apart, *r = of[2] + apart, *s = of[3] + apart;
+	const Whole *second = sums + 243, *third = second + 243, *fourth = third + 243;
+#ifdef __arm__
+	__asm__("" : "+r"(second), "+r"(third), "+r"(fourth));		// (each in a register of its own: else the compiler adds to the first every time)
+#endif
+	for (Whole* const end = to + gates; to < end; to++)
+		*to += sums[*p++] + second[*q++] + third[*r++] + fourth[*s++];
+}
+
 // How the sums change from the move before's: five values that have not changed take no time. Twenty values at a
-// time while there are: a gate is then fetched and put back once for the four.
+// time while there are: a gate is then fetched and put back once for the four. `others`, if any, are the same values' sums
+// for the other way's gates, whose codes are `apart` further on: the tables serve both.
 static void
-AddFives(Whole* to, const uint8_t* codes, const Whole* values, Whole* counted, long n, long gates, Whole* room)
+AddFives(Whole* to, const uint8_t* codes, const Whole* values, Whole* counted, long n, long gates, Whole* room, Whole* others = NULL, size_t apart = 0)
 {
 	Whole (*sums)[243] = (Whole (*)[243]) room;
 	const uint8_t* of[4];
@@ -220,22 +245,24 @@ AddFives(Whole* to, const uint8_t* codes, const Whole* values, Whole* counted, l
 		of[held++] = codes;
 		if (held == 4)
 		{
-			const uint8_t* p = of[0];
-			const uint8_t* q = of[1];
-			const uint8_t* r = of[2];
-			const uint8_t* s = of[3];
-			for (long g = 0; g < gates; g++)
-				to[g] += sums[0][p[g]] + sums[1][q[g]] + sums[2][r[g]] + sums[3][s[g]];
+			AddTables(to, of, room, gates, 0);
+			if (others != NULL)
+				AddTables(others, of, room, gates, apart);
 			held = 0;
 		}
 	}
 	while (held-- > 0)
 		for (long g = 0; g < gates; g++)
+		{
 			to[g] += sums[held][of[held][g]];
+			if (others != NULL)
+				others[g] += sums[held][of[held][apart + g]];
+		}
 }
 
+// `kept`, if there is room: the way forwards leaves there what the inputs give the way back, for each move
 static void
-RunWay(const uint8_t* codes, const Whole* moves, const int16_t* in, long inputs, long h, long frames, bool backwards, int16_t* out, Whole* work)
+RunWay(const uint8_t* codes, const Whole* moves, const int16_t* in, long inputs, long h, long frames, bool backwards, int16_t* out, Whole* work, Whole* kept)
 {
 	const long wide = 4 * h;
 	const uint8_t* byHidden = codes + wide * (in == NULL ? inputs : Fives(inputs));
@@ -253,11 +280,18 @@ RunWay(const uint8_t* codes, const Whole* moves, const int16_t* in, long inputs,
 	for (long t = 0; t < frames; t++)
 	{
 		const long at = backwards ? frames - 1 - t : t;
-		if (in != NULL)
+		if (in != NULL && kept != NULL && backwards)
+			fromInputs = kept + at * wide;
+		else if (in != NULL)
 		{
 			for (long i = 0; i < inputs; i++)
 				values[i] = Load(in + at * inputs + i) * 2;
-			AddFives(fromInputs, codes, values, counted, inputs, wide, sums);
+			Whole* const others = kept != NULL ? kept + at * wide : NULL;
+			if (others != NULL && t > 0)
+				memcpy(others, others - wide, (size_t) wide * sizeof(Whole));
+			else if (others != NULL)
+				memset(others, 0, (size_t) wide * sizeof(Whole));
+			AddFives(fromInputs, codes, values, counted, inputs, wide, sums, others, WaySize(inputs, h));
 		}
 		else			// (12 bits after the point: 9 * 127 of 64 heights at most fit)
 		{
@@ -335,9 +369,28 @@ LetterRow(const WholeNetwork* net, const uint8_t* last, const int16_t* hidden, W
 
 /*---- the ink ----*/
 
+uint32_t
+Root32(uint32_t x)
+{
+	uint32_t root = 0, bit = 1u << 30;
+	while (bit > x)
+		bit >>= 2;
+	for (; bit != 0; bit >>= 2)
+		if (x >= root + bit)
+		{
+			x -= root + bit;
+			root = (root >> 1) + bit;
+		}
+		else
+			root >>= 1;
+	return root;
+}
+
 static uint32_t
 Root(uint64_t x)
 {
+	if (x >> 32 == 0)			// (as good as always)
+		return Root32((uint32_t) x);
 	uint64_t root = 0, bit = (uint64_t) 1 << 62;
 	while (bit > x)
 		bit >>= 2;
@@ -768,7 +821,7 @@ NextPlaces(const SmallWords* words, const uint32_t* from, long count, char lette
 				if ((flags & 0x20) == 0 && n < kMostPlaces)
 					to[n++] = list << 30 | (uint32_t) (next - start);
 			}
-			if (way == 0)
+			if (way == 0 || is >= (uint32_t) (uint8_t) letter)		// (the lists are in the order of their bytes, capitals first)
 				break;
 			uint32_t on = flags & 15;
 			for (const uint8_t* q = p + 2; q < extra; q++)
@@ -960,7 +1013,7 @@ SmallRoom(const WholeNetwork* net, long curves)
 
 // ==> the last layer's states, in `a`
 static const int16_t*
-HiddenRows(const WholeNetwork* net, const Whole* moves, long frames, int16_t* a, int16_t* b, Whole* work, const uint8_t** last)
+HiddenRows(const WholeNetwork* net, const Whole* moves, long frames, int16_t* a, int16_t* b, Whole* work, Whole* kept, const uint8_t** last)
 {
 	if (net->fLayers % 2 == 0)
 	{
@@ -974,8 +1027,8 @@ HiddenRows(const WholeNetwork* net, const Whole* moves, long frames, int16_t* a,
 	for (long layer = 0; layer < net->fLayers; layer++)
 	{
 		const long inputs = layer == 0 ? kInputs : 2 * h;
-		RunWay(p, moves, in, inputs, h, frames, false, a, work);
-		RunWay(p + WaySize(inputs, h), moves, in, inputs, h, frames, true, a + h, work);
+		RunWay(p, moves, in, inputs, h, frames, false, a, work, kept);
+		RunWay(p + WaySize(inputs, h), moves, in, inputs, h, frames, true, a + h, work, kept);
 		p += 2 * WaySize(inputs, h);
 		in = a;
 		a = b;
@@ -998,7 +1051,9 @@ ReadSmall(const WholeNetwork* net, const SmallWords* words, const Whole* moves, 
 	Whole* row = (Whole*) hidden - 128;
 	Whole* work = (Whole*) memory;
 	const uint8_t* last;
-	HiddenRows(net, moves, frames, hidden, (int16_t*) (work + 19 * h + kSums), work, &last);
+	// (the search's room is the larger: for most words, what lies over is enough to keep one way's sums in)
+	Whole* const kept = work + 19 * h + kSums + (states + 3) / sizeof(Whole);
+	HiddenRows(net, moves, frames, hidden, (int16_t*) (work + 19 * h + kSums), work, (uint8_t*) row - (uint8_t*) kept >= (ptrdiff_t) (frames * 4 * h * (long) sizeof(Whole)) ? kept : NULL, &last);
 	memset(prefixes->fStep, 0, sizeof(prefixes->fStep));
 	memset(prefixes->fAll, 0, sizeof(Prefix));
 	prefixes->fCount = 1;
