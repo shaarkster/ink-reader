@@ -135,8 +135,8 @@ FindLetter(const Letters* l, int32_t place, int32_t copy)		// or the other copy;
 	return other;
 }
 
-// Each step: its height in the word (0 to 128), which way the pen goes (64 is 1), and 64 when it was lifted before
-struct Step { uint8_t fHeight; int8_t fRight, fDown; uint8_t fStarts; };
+// Each step: its height in the word (0 to 128), which way the pen goes (64 is 1), and whether it was lifted before
+typedef uint32_t Step;		// (a byte each, the height the highest; the lowest bit for the lifted pen)
 
 static void
 MakeSteps(const int32_t* moves, long n, Step* to)
@@ -151,25 +151,31 @@ MakeSteps(const int32_t* moves, long n, Step* to)
 		y += dy;
 		while (dx > 16383 || dx < -16383 || dy > 16383 || dy < -16383) dx >>= 1, dy >>= 1;
 		const int32_t length = Root32((uint32_t) (dx * dx + dy * dy)) + 1;
-		to->fHeight = (uint8_t) (((y - top) * 128 + high / 2) / high);
-		to->fRight = (int8_t) (dx * 64 / length); to->fDown = (int8_t) (dy * 64 / length);
-		to->fStarts = moves[2] != 0 ? 64 : 0;
+		*to = (uint32_t) (((y - top) * 128 + high / 2) / high) << 24 | ((uint32_t) (dx * 64 / length) & 255) << 16 | ((uint32_t) (dy * 64 / length) & 255) << 8 | (moves[2] != 0);
 	}
 }
 
 enum { kRoots = 3400, kTooFar = 1 << 28 };				// (128^2 + 64^2 + ... are 53,248 at most, by sixteens)
 
-__attribute__((always_inline)) static inline int32_t		// (join.cpp is made small: it would be called)
-Apart(const Step* a, const Step* b, const uint16_t* roots)
+__attribute__((always_inline)) static inline int32_t
+Apart(int32_t height, int32_t right, int32_t down, Step a, Step b, const uint16_t* roots)		// (the first three are a's)
 {
-	const int32_t h = a->fHeight - b->fHeight, x = a->fRight - b->fRight, y = a->fDown - b->fDown;
-	return roots[(uint32_t) (h * h + x * x + y * y + (a->fStarts == b->fStarts ? 0 : 4096)) >> 4];
+	const int32_t h = (int32_t) (b >> 24) - height, x = ((int32_t) (b << 8) >> 24) - right, y = ((int32_t) (b << 16) >> 24) - down;
+	uint32_t d = (uint32_t) (h * h + x * x + y * y);
+	if (((a ^ b) & 1) != 0) d += 4096;
+	const uint16_t* const p = roots + (d >> 4);
+#if defined(FOR_EINSTEIN) && defined(__arm__)
+	int32_t v; __asm__("ldrh %0, [%1]" : "=r"(v) : "r"(p), "m"(*p)); return v;		// (Einstein has it not with a register for the offset)
+#else
+	return *p;
+#endif
 }
+#define OF(a)	(int32_t) ((a) >> 24), (int32_t) ((a) << 8) >> 24, (int32_t) ((a) << 16) >> 24, a
 
 // The cheapest way through both together, a step of each at a time, which counts twice, or of one alone, shared out over the steps
 // of both: 1024 is 1; kTooFar if it is over `most`. Room in `row` for n + 2. Only the ways that may still end under it are
-// gone on with: in each row the places from `first` to `last`, and those they lead to
-static int32_t
+// gone on with: in each row the places from `first` to `last`, and those they lead to. (By itself: within Better it had too few registers)
+__attribute__((noinline)) static int32_t
 Between(const Step* a, long m, const Step* b, long n, int32_t* row, const uint16_t* roots, int32_t most)
 {
 	const int32_t steps = (int32_t) (m + n);
@@ -177,44 +183,53 @@ Between(const Step* a, long m, const Step* b, long n, int32_t* row, const uint16
 	if (most < kTooFar / steps) over = most * steps + steps - 1;
 	else			// (no way is known yet: one straight through both is no cheaper than the cheapest)
 	{
-		int32_t sum = 2 * Apart(a, b, roots);
-		for (long i = 0, j = 0; i + 1 < m || j + 1 < n;)
+		over = 2 * Apart(OF(*a), *b, roots);
+		for (long i = 0, j = 0;;)
 		{
 			const bool down = i + 1 < m && (j + 1 == n || (i + 1) * n <= (j + 1) * m), right = j + 1 < n && (i + 1 == m || (j + 1) * m <= (i + 1) * n);
+			if (!down && !right) break;
 			i += down; j += right;
-			sum += (down && right ? 2 : 1) * Apart(a + i, b + j, roots);
+			over += (down && right ? 2 : 1) * Apart(OF(a[i]), b[j], roots);
 		}
-		over = sum;
 	}
-	long first = 0, last = 0;
-	row[0] = 0; row[1] = kTooFar;
-	over -= roots[0] * (int32_t) m;		// (what the rows to come cost at the least)
-	for (; m > 0; m--, a++)
+	int32_t *first = row, *last = row, *const end = row + n;
+	const int32_t least = roots[0];
+	row[0] = 0;
+	over -= least * (int32_t) m;		// (what the rows to come cost at the least)
+	for (const Step* const all = a + m; a < all; a++)
 	{
-		over += roots[0];
-		long j = first > 0 ? first : 1;
-		int32_t corner = row[j - 1], left = kTooFar;
-		const long before = last;
-		row[j - 1] = kTooFar;
-		first = -1;
-		for (; j <= n && (j <= before + 1 || left <= over); j++)
+		over += least;
+		const Step at = *a;
+		const int32_t height = (int32_t) (at >> 24), right = (int32_t) (at << 8) >> 24, down = (int32_t) (at << 16) >> 24;
+		int32_t* to = first > row ? first : row + 1;
+		const Step* q = b + (to - row - 1);
+		int32_t *const from = to, corner = to[-1], left = kTooFar;
+		to[-1] = kTooFar;
+		for (; to <= last; to++)
 		{
-			const int32_t cost = Apart(a, b + j - 1, roots), up = j <= before ? row[j] : kTooFar;
-			int32_t best = corner + 2 * cost;
-			corner = up;
-			if (up < left) left = up;
-			if (left + cost < best) best = left + cost;
-			row[j] = left = best;
-			if (best <= over)
-			{
-				if (first < 0) first = j;
-				last = j;
-			}
+			const int32_t cost = Apart(height, right, down, at, *q++, roots), both = corner + 2 * cost;
+			corner = *to;
+			if (corner < left) left = corner;
+			left += cost;
+			if (both < left) left = both;
+			*to = left;
 		}
-		if (first < 0) return kTooFar;
+		for (; to <= end && (to == last + 1 || left <= over); to++)		// (nothing comes from the row before but the corner)
+		{
+			const int32_t cost = Apart(height, right, down, at, *q++, roots), both = corner + 2 * cost;
+			corner = kTooFar;
+			left += cost;
+			if (both < left) left = both;
+			*to = left;
+		}
+		while (--to >= from && *to > over) {}
+		if (to < from) return kTooFar;
+		last = to;
+		for (first = from; *first > over; first++) {}
 	}
-	return last == n ? row[n] / steps : kTooFar;
+	return last == end ? *end / steps : kTooFar;
 }
+#undef OF
 
 // A word's ink made ready, and room for what is drawn beside it
 struct Comparing

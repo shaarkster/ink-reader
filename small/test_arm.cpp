@@ -36,8 +36,13 @@ MakeNetwork(uint8_t* p, int letters, int hidden, int layers)
 	const int head[] = { 6, letters, hidden, layers, kCurveNumbers };
 	for (int v : head)
 		p = PutLong(p, v);
-	for (int i = 0; i < (letters + 3) / 4 * 4; i++)
-		*p++ = (uint8_t) (i < letters ? (i < 4 ? "oxOX"[i] : '!' + i - 4) : 0);
+	for (int i = 0; i < (letters + 3) / 4 * 4; i++)			// (each letter once: the reader counts on it)
+	{
+		int c = i < 4 ? "oxOX"[i] : '!' + i - 4;
+		if (i >= 4 && c >= 'O') c++;
+		if (i >= 4 && c >= 'X') c++;
+		*p++ = (uint8_t) (i < letters ? c : 0);
+	}
 	const int wide = 4 * hidden;
 	for (int way = 0; way < 2 * layers; way++)
 	{

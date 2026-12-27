@@ -11,7 +11,7 @@ Inputs: a model folder: model.pt (the state dict: lstm.*, out.*) and
 alphabet.json (a list of characters).
 Output: the file, big-endian; 65536 is 1 in the whole numbers:
     'NINK', version 6, letters, hidden, layers, inputs       (6 longs)
-    the letters, a byte each (ASCII), and zeros up to a multiple of 4
+    the letters, a byte each (ASCII), each once, and zeros up to a multiple of 4
     for each layer, for each direction (forwards, backwards):
         the inputs' weights, then the hidden state's, five to a byte (-1, 0, 1
         as 0, 1, 2 in base 3, the first the lowest): for each group of five

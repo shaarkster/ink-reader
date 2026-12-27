@@ -2,7 +2,7 @@
 from math import exp, log, log1p
 r = lambda n, f: '{ ' + ', '.join(str(round(65536 * f(i))) for i in range(n)) + ' };'
 print('// made by tables.py')
-print('static const int32_t kSigmoid[194] =', r(194, lambda i: 1 / (1 + exp(-i / 16))))
+print('static const uint16_t kSigmoidOverHalf[194] =', r(194, lambda i: 1 / (1 + exp(-i / 16)) - .5))
 print('static const int32_t kExp[194] =', r(194, lambda i: exp(-i / 16)))
-print('static const int32_t kLogOnePlusExp[194] =', r(194, lambda i: log1p(exp(-i / 16))))
-print('static const int32_t kLog[66] =', r(66, lambda i: log(1 + i / 64)))
+print('static const uint16_t kLogOnePlusExp[194] =', r(194, lambda i: log1p(exp(-i / 16))))
+print('static const uint16_t kLog[66] =', r(66, lambda i: log(1 + i / 64)))

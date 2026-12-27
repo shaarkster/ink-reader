@@ -62,31 +62,39 @@ static inline Whole		Long(const uint8_t* p)
 	return (Whole) ((uint32_t) p[0] << 24 | (uint32_t) p[1] << 16 | (uint32_t) p[2] << 8 | p[3]);
 }
 
-static inline Whole		Short(const uint8_t* p)			// no sign
-{
+// the layers' numbers, which lie on their own boundaries (OpenWhole); the letters' own, after them, need not
 #if defined(__ARMEB__)
-	if (((uintptr_t) p & 1) == 0)
-	{
-#ifdef FOR_EINSTEIN
-		Whole v; __asm__("ldrh %0, [%1]" : "=r"(v) : "r"(p), "m"(*(const uint16_t*) p)); return v;
+static inline Whole		Long4(const uint8_t* p)			{ return *(const Whole*) p; }
 #else
-		return *(const uint16_t*) p;
+static inline Whole		Long4(const uint8_t* p)			{ return Long(p); }
 #endif
-	}
+static inline Whole		Load(const uint16_t* p)
+{
+#if defined(FOR_EINSTEIN) && defined(__arm__)
+	Whole v; __asm__("ldrh %0, [%1]" : "=r"(v) : "r"(p), "m"(*p)); return v;
+#else
+	return *p;
 #endif
-	return p[0] << 8 | p[1];
 }
+#if defined(__ARMEB__)
+static inline Whole		Short2(const uint8_t* p)		{ return Load((const uint16_t*) p); }
+#else
+static inline Whole		Short2(const uint8_t* p)		{ return p[0] << 8 | p[1]; }
+#endif
+
+static inline Whole		Load(const Whole* p)			{ return *p; }
 
 // a table's curve at x >= 0, straight between its points (under 0, which only a damaged network's sums that ran over can be: as far out)
-static inline Whole
-Curve(const Whole* table, Whole x)
+template<class T> static inline Whole
+Curve(const T* table, Whole x)
 {
 	if ((uint32_t) x >= (uint32_t) (12 * kOne))
 		x = 12 * kOne;
 	const long i = x >> 12;
-	return table[i] + (((table[i + 1] - table[i]) * (x & 4095)) >> 12);
+	const Whole at = Load(table + i);
+	return at + (((Load(table + i + 1) - at) * (x & 4095)) >> 12);
 }
-static inline Whole		Sigmoid(Whole x)	{ return x >= 0 ? Curve(kSigmoid, x) : kOne - Curve(kSigmoid, -x); }
+static inline Whole		Sigmoid(Whole x)	{ return x >= 0 ? kOne / 2 + Curve(kSigmoidOverHalf, x) : kOne / 2 - Curve(kSigmoidOverHalf, -x); }
 static inline Whole		Tanh(Whole x)		{ x = x > 8 * kOne ? 8 * kOne : x < -8 * kOne ? -8 * kOne : x; return 2 * Sigmoid(2 * x) - kOne; }
 
 static Whole
@@ -100,7 +108,8 @@ Log(Whole x)		// x >= 1
 	}
 	x -= kOne;
 	const long i = x >> 10;
-	return sum + kLog[i] + (((kLog[i + 1] - kLog[i]) * (x & 1023)) >> 10);
+	const Whole at = Load(kLog + i);
+	return sum + at + (((Load(kLog + i + 1) - at) * (x & 1023)) >> 10);
 }
 
 static Whole
@@ -126,6 +135,10 @@ WaySize(long inputs, long h)	{ return (size_t) (4 * h * ((inputs == kInputs ? in
 bool
 OpenWhole(WholeNetwork* net, const uint8_t* bytes, size_t size)
 {
+#if defined(__ARMEB__)
+	if (((uintptr_t) bytes & 3) != 0)
+		return false;
+#endif
 	if (size < 24 || memcmp(bytes, "NINK", 4) != 0 || Long(bytes + 4) != 6 || Long(bytes + 20) != kInputs)
 		return false;
 	net->fLetters = Long(bytes + 8);
@@ -262,7 +275,7 @@ RunWay(const uint8_t* codes, const Whole* moves, const int16_t* in, long inputs,
 		}
 		AddFives(fromStates, byHidden, state, countedStates, h, wide, sums);
 		for (long g = 0; g < wide; g++)
-			gates[g] = Times(Short(rows + 2 * g), fromInputs[g]) + Times(Short(rows + 2 * (wide + g)), fromStates[g]) + Long(rows + 4 * (wide + g));
+			gates[g] = Times(Short2(rows + 2 * g), fromInputs[g]) + Times(Short2(rows + 2 * (wide + g)), fromStates[g]) + Long4(rows + 4 * (wide + g));
 		for (long i = 0; i < h; i++)
 		{
 			cell[i] = Times(Sigmoid(gates[h + i]), cell[i]) + Times(Sigmoid(gates[i]), Tanh(gates[2 * h + i]));
@@ -832,14 +845,14 @@ DecadeBonus(const Beginning& b, char letter)		// 0: none
 }
 struct Next				// what may be the next ones
 {
-	Whole	fBlank, fLetter;
+	Whole	fLetter;
 	int16_t	fNode;				// (under kMostPrefixes)
-	uint8_t	fFrom, fColumn;		// which of the beam, and 64 times the kind; its letter more, column 0 for none
+	uint8_t	fFrom, fColumn;		// which of the beam, and 64 times the kind; its letter more, column 0 for none: then it has fBlank[From()] too
 	int		From() const		{ return fFrom & 63; }
 	int		Kind() const		{ return fFrom >> 6; }
 };
-static_assert(kBeam <= 64 && sizeof(Next) == 12, "");
-const long	kHashSize	= 4096;
+static_assert(kBeam <= 64 && sizeof(Next) == 8, "");
+const long	kHashSize	= 1024;
 const long	kMostNew	= 2048;
 struct Search
 {
@@ -847,9 +860,12 @@ struct Search
 	Beginning	fBeam[2 * kBeam];
 	Beginning*	fNow;
 	Next		fNew[kMostNew];
+	Whole		fBlank[kBeam];
 	int32_t		fCount;
-	int16_t		fHash[kHashSize];
+	int16_t		fHash[kHashSize], fMore[kMostNew];		// the last new one of each hash, and the one before each
 
+	Whole		Blank(const Next& n) const	{ return n.fColumn == 0 ? fBlank[n.From()] : kNever; }
+	Whole		Chance(const Next& n) const	{ return n.fColumn == 0 ? AddChances(fBlank[n.From()], n.fLetter) : n.fLetter; }
 	uint32_t	Hash(const Beginning& b, int column) const	{ return column != 0 ? b.fHash * 33 + (unsigned char) fAlphabet[column - 1] : b.fHash; }
 
 	bool	SameText(const Next& n, const Beginning& from, int column) const
@@ -874,25 +890,23 @@ struct Search
 		const uint32_t text = Hash(b, column);
 		// (in a word the text says which place it is: its number may be another since Tidy)
 		const uint32_t hash = (text ^ (uint32_t) (kind * 31 + (kind == kInWord ? 0 : node))) * 2654435761u;
-		for (uint32_t slot = (hash ^ hash >> 15) % kHashSize;; slot = (slot + 1) % kHashSize)
+		int16_t* const last = fHash + (hash ^ hash >> 15) % kHashSize;
+		for (Whole i = Load(last); i >= 0; i = Load(fMore + i))
 		{
-			const Whole held = Load(fHash + slot);
-			if (held < 0)
-			{
-				if (fCount == kMostNew)
-					return NULL;
-				Store(fHash + slot, fCount);
-				Next& n = fNew[fCount++];
-				Store(&n.fNode, (Whole) node);
-				n.fBlank = n.fLetter = kNever;
-				n.fFrom = (uint8_t) (from | kind << 6);
-				n.fColumn = (uint8_t) column;
-				return &n;
-			}
-			Next& n = fNew[held];
+			Next& n = fNew[i];
 			if (n.Kind() == kind && (kind == kInWord || Load(&n.fNode) == node) && Hash(fNow[n.From()], n.fColumn) == text && SameText(n, b, column))
 				return &n;
 		}
+		if (fCount == kMostNew)
+			return NULL;
+		Store(fMore + fCount, Load(last));
+		Store(last, fCount);
+		Next& n = fNew[fCount++];
+		Store(&n.fNode, (Whole) node);
+		n.fLetter = kNever;
+		n.fFrom = (uint8_t) (from | kind << 6);
+		n.fColumn = (uint8_t) column;
+		return &n;
 	}
 };
 
@@ -1009,7 +1023,9 @@ ReadSmall(const WholeNetwork* net, const SmallWords* words, const Whole* moves, 
 			Next* same = search->Find(k, 0, b.fKind, b.fNode);
 			if (same != NULL)
 			{
-				same->fBlank = AddChances(same->fBlank, both + row[0]);
+				same->fFrom = (uint8_t) (k | b.fKind << 6);		// (the same text, if another came to it by a letter)
+				same->fColumn = 0;
+				search->fBlank[k] = both + row[0];
 				if (b.fLast != 0)
 					same->fLetter = AddChances(same->fLetter, b.fLetter + row[b.fLast]);
 			}
@@ -1055,7 +1071,7 @@ ReadSmall(const WholeNetwork* net, const SmallWords* words, const Whole* moves, 
 		held = 0;
 		for (int i = 0; i < search->fCount; i++)
 		{
-			const Whole chance = AddChances(search->fNew[i].fBlank, search->fNew[i].fLetter);
+			const Whole chance = search->Chance(search->fNew[i]);
 			if (held == kBeam && chance <= chances[kBeam - 1])
 				continue;
 			long at = held < kBeam ? held++ : kBeam - 1;
@@ -1086,7 +1102,7 @@ ReadSmall(const WholeNetwork* net, const SmallWords* words, const Whole* moves, 
 			b.fNode = Load(&n.fNode);
 			b.fLast = n.fColumn != 0 ? n.fColumn : from.fLast;
 			b.fKind = (uint8_t) n.Kind();
-			b.fBlank = n.fBlank <= kNever / 2 ? kNever : n.fBlank - most;
+			b.fBlank = search->Blank(n) <= kNever / 2 ? kNever : search->Blank(n) - most;
 			b.fLetter = n.fLetter <= kNever / 2 ? kNever : n.fLetter - most;
 		}
 		beam = search->fNow = after;
