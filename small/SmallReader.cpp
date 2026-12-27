@@ -20,6 +20,8 @@ const Whole	kNever			= -(1 << 29);
 const Whole	kLowest			= -(1 << 26);	// of one letter at one move
 
 static inline long		Fours(long n)					{ return (n + 3) / 4; }
+// (n + 4) / 5, for n to 1019: a division would need SMULL. By itself: clang 18 -O2, for ARM, took Fives(2 * h) for Fives(h) in OpenWhole's loop
+__attribute__((noinline)) static long	Fives(long n)			{ return (n + 4) * 205 >> 10; }
 #if defined(FOR_EINSTEIN) && defined(__arm__)		// Einstein has not the StrongARM's UMULL and the like: made of multiplications of halves, the same to the last bit
 static inline Whole		Times(Whole a, Whole b)
 {
@@ -116,13 +118,15 @@ AddChances(Whole a, Whole b)
 
 /*---- the network ----*/
 
+const long	kSums	= 4 * 243;		// the room for the sums
+
 static size_t
-WaySize(long inputs, long h)	{ return (size_t) (4 * h * ((inputs == kInputs ? inputs : Fours(inputs)) + Fours(h)) + 4 * 8 * h); }		// (the first layer's are bytes)
+WaySize(long inputs, long h)	{ return (size_t) (4 * h * ((inputs == kInputs ? inputs : Fives(inputs)) + Fives(h)) + 4 * 8 * h); }		// (the first layer's are bytes)
 
 bool
 OpenWhole(WholeNetwork* net, const uint8_t* bytes, size_t size)
 {
-	if (size < 24 || memcmp(bytes, "NINK", 4) != 0 || Long(bytes + 4) != 5 || Long(bytes + 20) != kInputs)
+	if (size < 24 || memcmp(bytes, "NINK", 4) != 0 || Long(bytes + 4) != 6 || Long(bytes + 20) != kInputs)
 		return false;
 	net->fLetters = Long(bytes + 8);
 	net->fHidden = Long(bytes + 12);
@@ -140,47 +144,57 @@ OpenWhole(WholeNetwork* net, const uint8_t* bytes, size_t size)
 		return false;
 	for (long i = 0; i < 2 * net->fLayers; i++)
 	{
-		const long inputs = i < 2 ? kInputs : 2 * h, plain = i < 2 ? 4 * h * kInputs : 0, codes = plain + 4 * h * ((i < 2 ? 0 : Fours(inputs)) + Fours(h));
+		const long inputs = i < 2 ? kInputs : 2 * h, plain = i < 2 ? 4 * h * kInputs : 0, codes = plain + 4 * h * ((i < 2 ? 0 : Fives(inputs)) + Fives(h));
 		for (long k = plain; k < codes; k++)
-			if (p[k] >= 81)
+			if (p[k] >= 243)
 				return false;
 		p += WaySize(inputs, h);
 	}
 	return true;
 }
 
-// the 81 sums four of -1, 0 and 1 can make of four values
+// the 243 sums five of -1, 0 and 1 can make of five values
 static void
 MakeSums(Whole* sums, const Whole* values, long n)
 {
 	long made = 1;
 	sums[0] = 0;
-	for (long k = 0; k < 4 && k < n; k++)
+	for (long k = 0; k < 5 && k < n; k++)
 		sums[0] -= values[k];
-	for (long k = 0; k < 4; k++)
+	for (long k = 0; k < 5; k++)
 	{
 		const Whole v = k < n ? values[k] : 0;
-		for (long j = 0; j < made; j++)
+		const Whole* const end = sums + made;
+		Whole* to = sums + made;
+		for (const Whole* from = sums; from < end; to++)
 		{
-			sums[made + j] = sums[j] + v;
-			sums[2 * made + j] = sums[j] + 2 * v;
+			Whole w = *from++ + v;
+			to[0] = w;
+			to[made] = w + v;
+			if (made == 1) break;		// (else a multiple of 3)
+			w = *from++ + v;
+			*++to = w;
+			to[made] = w + v;
+			w = *from++ + v;
+			*++to = w;
+			to[made] = w + v;
 		}
 		made *= 3;
 	}
 }
 
-// How the sums change from the move before's: four values that have not changed take no time. Sixteen values at a
+// How the sums change from the move before's: five values that have not changed take no time. Twenty values at a
 // time while there are: a gate is then fetched and put back once for the four.
 static void
-AddFours(Whole* to, const uint8_t* codes, const Whole* values, Whole* counted, long n, long gates)
+AddFives(Whole* to, const uint8_t* codes, const Whole* values, Whole* counted, long n, long gates, Whole* room)
 {
-	Whole sums[4][81];
+	Whole (*sums)[243] = (Whole (*)[243]) room;
 	const uint8_t* of[4];
 	long held = 0;
-	for (long i = 0; i < n; i += 4, codes += gates)
+	for (long i = 0; i < n; i += 5, codes += gates)
 	{
-		Whole more[4];
-		const long m = n - i < 4 ? n - i : 4;
+		Whole more[5];
+		const long m = n - i < 5 ? n - i : 5;
 		bool moved = false;
 		for (long k = 0; k < m; k++)
 		{
@@ -213,8 +227,8 @@ static void
 RunWay(const uint8_t* codes, const Whole* moves, const int16_t* in, long inputs, long h, long frames, bool backwards, int16_t* out, Whole* work)
 {
 	const long wide = 4 * h;
-	const uint8_t* byHidden = codes + wide * (in == NULL ? inputs : Fours(inputs));
-	const uint8_t* rows = byHidden + wide * Fours(h);
+	const uint8_t* byHidden = codes + wide * (in == NULL ? inputs : Fives(inputs));
+	const uint8_t* rows = byHidden + wide * Fives(h);
 	Whole* gates = work;
 	Whole* fromInputs = work + wide;
 	Whole* fromStates = work + 2 * wide;
@@ -223,6 +237,7 @@ RunWay(const uint8_t* codes, const Whole* moves, const int16_t* in, long inputs,
 	Whole* countedStates = state + h;
 	Whole* counted = countedStates + h;	// 2 * h
 	Whole* values = counted + 2 * h;	// 2 * h
+	Whole* sums = values + 2 * h;		// kSums
 	memset(fromInputs, 0, (size_t) (2 * wide + 7 * h) * sizeof(Whole));
 	for (long t = 0; t < frames; t++)
 	{
@@ -231,7 +246,7 @@ RunWay(const uint8_t* codes, const Whole* moves, const int16_t* in, long inputs,
 		{
 			for (long i = 0; i < inputs; i++)
 				values[i] = Load(in + at * inputs + i) * 2;
-			AddFours(fromInputs, codes, values, counted, inputs, wide);
+			AddFives(fromInputs, codes, values, counted, inputs, wide, sums);
 		}
 		else			// (12 bits after the point: 9 * 127 of 64 heights at most fit)
 		{
@@ -245,7 +260,7 @@ RunWay(const uint8_t* codes, const Whole* moves, const int16_t* in, long inputs,
 						fromInputs[g] += Load(weights + g) * v;
 			}
 		}
-		AddFours(fromStates, byHidden, state, countedStates, h, wide);
+		AddFives(fromStates, byHidden, state, countedStates, h, wide, sums);
 		for (long g = 0; g < wide; g++)
 			gates[g] = Times(Short(rows + 2 * g), fromInputs[g]) + Times(Short(rows + 2 * (wide + g)), fromStates[g]) + Long(rows + 4 * (wide + g));
 		for (long i = 0; i < h; i++)
@@ -269,7 +284,15 @@ LetterRow(const WholeNetwork* net, const uint8_t* last, const int16_t* hidden, W
 	const int8_t* weights = (const int8_t*) last;
 	const uint8_t* times = last + wide * letters;
 	memset(row, 0, (size_t) letters * sizeof(Whole));
-	for (long i = 0; i < wide; i++, weights += letters)
+	long i = 0;
+	for (; i + 4 <= wide; i += 4, weights += 4 * letters)		// (four at a time: a sum is fetched and put back once for them)
+	{
+		const Whole v0 = Load(hidden + i) * 2, v1 = Load(hidden + i + 1) * 2, v2 = Load(hidden + i + 2) * 2, v3 = Load(hidden + i + 3) * 2;
+		const int8_t *p = weights, *q = p + letters, *r = q + letters, *s = r + letters;
+		for (long g = 0; g < letters; g++)
+			row[g] += Load(p++) * v0 + Load(q++) * v1 + Load(r++) * v2 + Load(s++) * v3;
+	}
+	for (; i < wide; i++, weights += letters)
 	{
 		const Whole v = Load(hidden + i) * 2;
 		for (long g = 0; g < letters; g++)
@@ -809,12 +832,13 @@ DecadeBonus(const Beginning& b, char letter)		// 0: none
 }
 struct Next				// what may be the next ones
 {
-	uint32_t fHash;
-	int32_t	fNode;
 	Whole	fBlank, fLetter;
-	uint8_t	fFrom, fColumn;		// which of the beam, and its letter more; column 0 for none
-	uint8_t	fLast, fKind;
+	int16_t	fNode;				// (under kMostPrefixes)
+	uint8_t	fFrom, fColumn;		// which of the beam, and 64 times the kind; its letter more, column 0 for none
+	int		From() const		{ return fFrom & 63; }
+	int		Kind() const		{ return fFrom >> 6; }
 };
+static_assert(kBeam <= 64 && sizeof(Next) == 12, "");
 const long	kHashSize	= 4096;
 const long	kMostNew	= 2048;
 struct Search
@@ -826,9 +850,11 @@ struct Search
 	int32_t		fCount;
 	int16_t		fHash[kHashSize];
 
+	uint32_t	Hash(const Beginning& b, int column) const	{ return column != 0 ? b.fHash * 33 + (unsigned char) fAlphabet[column - 1] : b.fHash; }
+
 	bool	SameText(const Next& n, const Beginning& from, int column) const
 	{
-		const Beginning& other = fNow[n.fFrom];
+		const Beginning& other = fNow[n.From()];
 		const int length = from.fLength + (column != 0);
 		if (other.fLength + (n.fColumn != 0) != length)
 			return false;
@@ -845,7 +871,7 @@ struct Search
 		const Beginning& b = fNow[from];
 		if (b.fLength + (column != 0) >= 72)
 			return NULL;
-		const uint32_t text = column != 0 ? b.fHash * 33 + (unsigned char) fAlphabet[column - 1] : b.fHash;
+		const uint32_t text = Hash(b, column);
 		// (in a word the text says which place it is: its number may be another since Tidy)
 		const uint32_t hash = (text ^ (uint32_t) (kind * 31 + (kind == kInWord ? 0 : node))) * 2654435761u;
 		for (uint32_t slot = (hash ^ hash >> 15) % kHashSize;; slot = (slot + 1) % kHashSize)
@@ -857,17 +883,14 @@ struct Search
 					return NULL;
 				Store(fHash + slot, fCount);
 				Next& n = fNew[fCount++];
-				n.fHash = text;
-				n.fNode = (int32_t) node;
+				Store(&n.fNode, (Whole) node);
 				n.fBlank = n.fLetter = kNever;
-				n.fFrom = (uint8_t) from;
+				n.fFrom = (uint8_t) (from | kind << 6);
 				n.fColumn = (uint8_t) column;
-				n.fLast = b.fLast;
-				n.fKind = (uint8_t) kind;
 				return &n;
 			}
 			Next& n = fNew[held];
-			if (n.fHash == text && n.fKind == kind && (kind == kInWord || n.fNode == node) && SameText(n, b, column))
+			if (n.Kind() == kind && (kind == kInWord || Load(&n.fNode) == node) && Hash(fNow[n.From()], n.fColumn) == text && SameText(n, b, column))
 				return &n;
 		}
 	}
@@ -914,12 +937,20 @@ size_t
 SmallRoom(const WholeNetwork* net, long curves)
 {
 	const size_t h = (size_t) net->fHidden;
-	return (size_t) curves * 4 * h * sizeof(int16_t) + (19 * h + 128) * sizeof(Whole) + sizeof(Search) + sizeof(Prefixes) + 8;
+	const size_t states = (size_t) curves * 2 * h * sizeof(int16_t), search = sizeof(Search) + sizeof(Prefixes), network = (19 * h + kSums) * sizeof(Whole) + states;
+	return (search > network ? search : network) + 128 * sizeof(Whole) + states + 8;		// (the search begins when the network is done)
 }
 
+// ==> the last layer's states, in `a`
 static const int16_t*
 HiddenRows(const WholeNetwork* net, const Whole* moves, long frames, int16_t* a, int16_t* b, Whole* work, const uint8_t** last)
 {
+	if (net->fLayers % 2 == 0)
+	{
+		int16_t* c = a;
+		a = b;
+		b = c;
+	}
 	const long h = net->fHidden;
 	const uint8_t* p = net->fBytes;
 	const int16_t* in = NULL;
@@ -944,15 +975,17 @@ ReadSmall(const WholeNetwork* net, const SmallWords* words, const Whole* moves, 
 	// (first what wants the pointers' own alignment)
 	Search* search = (Search*) memory;
 	Prefixes* prefixes = (Prefixes*) (search + 1);
-	Whole* work = (Whole*) (prefixes + 1);
+	// the network's room and the search's are the same one; the last layer's states and the letters' row lie after it
+	const size_t states = (size_t) frames * 2 * h * sizeof(int16_t);
+	int16_t* hidden = (int16_t*) ((uint8_t*) memory + SmallRoom(net, frames) - 8 - states);
+	Whole* row = (Whole*) hidden - 128;
+	Whole* work = (Whole*) memory;
+	const uint8_t* last;
+	HiddenRows(net, moves, frames, hidden, (int16_t*) (work + 19 * h + kSums), work, &last);
 	memset(prefixes->fStep, 0, sizeof(prefixes->fStep));
 	memset(prefixes->fAll, 0, sizeof(Prefix));
 	prefixes->fCount = 1;
 	prefixes->fHeld = prefixes->fSteps = 0;
-	Whole* row = work + 19 * h;
-	int16_t* a = (int16_t*) (row + 128);
-	const uint8_t* last;
-	const int16_t* hidden = HiddenRows(net, moves, frames, a, a + frames * 2 * h, work, &last);
 	search->fAlphabet = net->fAlphabet;
 	Beginning* beam = search->fNow = search->fBeam;
 	memset(beam, 0, sizeof(Beginning));
@@ -1012,7 +1045,6 @@ ReadSmall(const WholeNetwork* net, const SmallWords* words, const Whole* moves, 
 					Next* next = search->Find(k, live[j], kinds[i], to[i]);
 					if (next == NULL)
 						continue;
-					next->fLast = (uint8_t) live[j];
 					next->fLetter = AddChances(next->fLetter, chance + more[i]);
 				}
 			}
@@ -1043,17 +1075,17 @@ ReadSmall(const WholeNetwork* net, const SmallWords* words, const Whole* moves, 
 		for (long i = 0; i < held; i++)
 		{
 			const Next& n = search->fNew[Load(order + i)];
-			const Beginning& from = beam[n.fFrom];
+			const Beginning& from = beam[n.From()];
 			Beginning& b = after[i];
 			memcpy(b.fText, from.fText, from.fLength);
 			b.fLength = from.fLength;
 			if (n.fColumn != 0)
 				b.fText[b.fLength++] = net->fAlphabet[n.fColumn - 1];
 			b.fText[b.fLength] = 0;
-			b.fHash = n.fHash;
-			b.fNode = n.fNode;
-			b.fLast = n.fLast;
-			b.fKind = n.fKind;
+			b.fHash = search->Hash(from, n.fColumn);
+			b.fNode = Load(&n.fNode);
+			b.fLast = n.fColumn != 0 ? n.fColumn : from.fLast;
+			b.fKind = (uint8_t) n.Kind();
 			b.fBlank = n.fBlank <= kNever / 2 ? kNever : n.fBlank - most;
 			b.fLetter = n.fLetter <= kNever / 2 ? kNever : n.fLetter - most;
 		}

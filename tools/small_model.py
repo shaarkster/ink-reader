@@ -10,11 +10,11 @@ it reads badly.
 Inputs: a model folder: model.pt (the state dict: lstm.*, out.*) and
 alphabet.json (a list of characters).
 Output: the file, big-endian; 65536 is 1 in the whole numbers:
-    'NINK', version 5, letters, hidden, layers, inputs       (6 longs)
+    'NINK', version 6, letters, hidden, layers, inputs       (6 longs)
     the letters, a byte each (ASCII), and zeros up to a multiple of 4
     for each layer, for each direction (forwards, backwards):
-        the inputs' weights, then the hidden state's, four to a byte (-1, 0, 1
-        as 0, 1, 2 in base 3, the first the lowest): for each group of four
+        the inputs' weights, then the hidden state's, five to a byte (-1, 0, 1
+        as 0, 1, 2 in base 3, the first the lowest): for each group of five
         inputs a byte for each of the 4 x hidden gates (PyTorch's order:
         input, forget, cell, output); the first layer's inputs have a signed
         byte a weight, a column of the gates for each input;
@@ -44,8 +44,8 @@ def three(w):
 
 
 def packed(t):
-    t = np.pad(t, ((0, 0), (0, -t.shape[1] % 4))) + 1
-    return (t.reshape(t.shape[0], -1, 4) @ [1, 3, 9, 27]).T.astype(np.uint8).tobytes()
+    t = np.pad(t, ((0, 0), (0, -t.shape[1] % 5))) + 1
+    return (t.reshape(t.shape[0], -1, 5) @ [1, 3, 9, 27, 81]).T.astype(np.uint8).tobytes()
 
 
 def eight(w):
@@ -74,7 +74,7 @@ def main():
     net = {k: v.double() for k, v in torch.load(a.folder / 'model.pt', map_location='cpu', weights_only=True).items()}
     layers = sum(k.startswith('lstm.weight_ih') for k in net) // 2
     hidden, inputs = net['lstm.weight_hh_l0'].shape[1], net['lstm.weight_ih_l0'].shape[1]
-    out = struct.pack('>4s5L', b'NINK', 5, len(letters), hidden, layers, inputs) + ''.join(letters).encode('ascii')
+    out = struct.pack('>4s5L', b'NINK', 6, len(letters), hidden, layers, inputs) + ''.join(letters).encode('ascii')
     out += bytes(-len(letters) % 4)
     for layer in range(layers):
         for way in ('', '_reverse'):

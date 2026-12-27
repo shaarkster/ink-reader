@@ -159,34 +159,61 @@ MakeSteps(const int32_t* moves, long n, Step* to)
 
 enum { kRoots = 3400, kTooFar = 1 << 28 };				// (128^2 + 64^2 + ... are 53,248 at most, by sixteens)
 
+__attribute__((always_inline)) static inline int32_t		// (join.cpp is made small: it would be called)
+Apart(const Step* a, const Step* b, const uint16_t* roots)
+{
+	const int32_t h = a->fHeight - b->fHeight, x = a->fRight - b->fRight, y = a->fDown - b->fDown;
+	return roots[(uint32_t) (h * h + x * x + y * y + (a->fStarts == b->fStarts ? 0 : 4096)) >> 4];
+}
+
 // The cheapest way through both together, a step of each at a time, which counts twice, or of one alone, shared out over the steps
-// of both: 1024 is 1; kTooFar as soon as it is sure to be over `most`. Room in `row` for n + 1
+// of both: 1024 is 1; kTooFar if it is over `most`. Room in `row` for n + 2. Only the ways that may still end under it are
+// gone on with: in each row the places from `first` to `last`, and those they lead to
 static int32_t
 Between(const Step* a, long m, const Step* b, long n, int32_t* row, const uint16_t* roots, int32_t most)
 {
-	const int32_t steps = (int32_t) (m + n), over = most >= kTooFar / steps ? kTooFar : most * steps;
-	for (long j = 0; j <= n; j++) row[j] = kTooFar;
-	row[0] = 0;
+	const int32_t steps = (int32_t) (m + n);
+	int32_t over = kTooFar;
+	if (most < kTooFar / steps) over = most * steps + steps - 1;
+	else			// (no way is known yet: one straight through both is no cheaper than the cheapest)
+	{
+		int32_t sum = 2 * Apart(a, b, roots);
+		for (long i = 0, j = 0; i + 1 < m || j + 1 < n;)
+		{
+			const bool down = i + 1 < m && (j + 1 == n || (i + 1) * n <= (j + 1) * m), right = j + 1 < n && (i + 1 == m || (j + 1) * m <= (i + 1) * n);
+			i += down; j += right;
+			sum += (down && right ? 2 : 1) * Apart(a + i, b + j, roots);
+		}
+		over = sum;
+	}
+	long first = 0, last = 0;
+	row[0] = 0; row[1] = kTooFar;
+	over -= roots[0] * (int32_t) m;		// (what the rows to come cost at the least)
 	for (; m > 0; m--, a++)
 	{
-		int32_t corner = row[0], left = kTooFar, least = kTooFar;
-		const int32_t height = a->fHeight, right = a->fRight, down = a->fDown, starts = a->fStarts;
-		row[0] = kTooFar;
-		const Step* q = b;
-		for (int32_t* r = row + 1; r <= row + n; r++, q++)
+		over += roots[0];
+		long j = first > 0 ? first : 1;
+		int32_t corner = row[j - 1], left = kTooFar;
+		const long before = last;
+		row[j - 1] = kTooFar;
+		first = -1;
+		for (; j <= n && (j <= before + 1 || left <= over); j++)
 		{
-			const int32_t h = height - q->fHeight, x = right - q->fRight, y = down - q->fDown, up = *r;
-			const int32_t cost = roots[(uint32_t) (h * h + x * x + y * y + (starts == q->fStarts ? 0 : 4096)) >> 4];
+			const int32_t cost = Apart(a, b + j - 1, roots), up = j <= before ? row[j] : kTooFar;
 			int32_t best = corner + 2 * cost;
 			corner = up;
 			if (up < left) left = up;
 			if (left + cost < best) best = left + cost;
-			*r = left = best;
-			if (best < least) least = best;
+			row[j] = left = best;
+			if (best <= over)
+			{
+				if (first < 0) first = j;
+				last = j;
+			}
 		}
-		if (least > over) return kTooFar;
+		if (first < 0) return kTooFar;
 	}
-	return row[n] / steps;
+	return last == n ? row[n] / steps : kTooFar;
 }
 
 // A word's ink made ready, and room for what is drawn beside it
@@ -205,7 +232,7 @@ struct Comparing
 static size_t
 ComparingRoom(long steps, long most)
 {
-	return (size_t) (steps + most) * sizeof(Step) + (size_t) most * 12 + (size_t) (most + 1) * 4 + kMostDrawnPoints * sizeof(WholePoint) + kRoots * 2;
+	return (size_t) (steps + most) * sizeof(Step) + (size_t) most * 12 + (size_t) (most + 2) * 4 + kMostDrawnPoints * sizeof(WholePoint) + kRoots * 2;
 }
 
 // `moves`: WholeMoves' of the ink
@@ -213,7 +240,7 @@ static void
 BeginComparing(Comparing* c, const Letters* letters, const int32_t* moves, long steps, long most, void* room)
 {
 	c->fLetters = letters; c->fSteps = steps; c->fMost = most;
-	c->fMoves = (int32_t*) room; c->fRow = c->fMoves + 3 * most; c->fPoints = (WholePoint*) (c->fRow + most + 1);
+	c->fMoves = (int32_t*) room; c->fRow = c->fMoves + 3 * most; c->fPoints = (WholePoint*) (c->fRow + most + 2);
 	c->fInk = (Step*) (c->fPoints + kMostDrawnPoints); c->fDrawn = c->fInk + steps; c->fRoots = (uint16_t*) (c->fDrawn + most);
 	MakeSteps(moves, steps, c->fInk);
 	uint32_t root = 0;

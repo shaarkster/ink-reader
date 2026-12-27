@@ -56,9 +56,9 @@ const int kCodes = 4 * kCurveNumbers, kFirstBias = 28 + kCodes + 4 + 2 * 8;			//
 static Bytes
 TinyNetwork()
 {
-	Bytes b = Head("NINK", { 5, 2, 1, 1, kCurveNumbers });			// version, letters, hidden, layers, inputs
+	Bytes b = Head("NINK", { 6, 2, 1, 1, kCurveNumbers });			// version, letters, hidden, layers, inputs
 	b.push_back('o'), b.push_back('x'), b.push_back(0), b.push_back(0);
-	const int kNone = 40;								// four weights: 0 0 0 0
+	const int kNone = 121;								// five weights: 0 0 0 0 0
 	const int32_t one = 65536;
 	b.insert(b.end(), kCodes, 0);						// (a byte an input and gate)
 	b[b.size() - 2] = 125;								// the last input, the cell: 5 in all, near enough
@@ -348,7 +348,7 @@ main(int argc, char** argv)
 	bad.push_back(0);
 	EXPECT(!Opens(bad));
 	bad = net;
-	bad[28 + kCodes] = 81;
+	bad[28 + kCodes] = 243;
 	EXPECT(!Opens(bad));
 	// numbers that run over: whatever is read, nothing goes wrong
 	for (int gate = 0; gate < 4; gate++)

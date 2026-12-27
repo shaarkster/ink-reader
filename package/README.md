@@ -62,7 +62,7 @@ changed.
 ## How it works
 
 - The words are Apple's own, read where they lie in the ROM: about 73,800 in
-  three lists. The package holds none of them, and is about 160 KB.
+  three lists. The package holds none of them, and is about 150 KB.
 - Rosetta hands each word's guesses over through one pointer. `Hook`
   (`join.cpp`) goes in there: guesses in, the better order out.
 - `choose.inc` picks the word, from Rosetta's scores, the ink reader's, and
@@ -79,7 +79,7 @@ changed.
   as sure of it.
 - The reader takes each movement of the pen as one curve, some 13 a word, instead of
   some 130 short steps. By a count of ARM instructions a word takes 10 million, not 75, and
-  94 KB of memory, not 227 (24 KB more while the curves are made). On a Boox Note Mini C, in
+  65 KB of memory, not 227 (24 KB more while the curves are made). On a Boox Note Mini C, in
   Einstein, a word took 0.12 s, before 0.45 to 0.5. A real MessagePad is not timed yet.
 - Beside Rosetta, before / with curves and the rules here: 1,764 single words by 30 others 1,524 /
   1,597 right; the owner's 713 saved words 672 / 669, with their capitals 655 / 653; 466 more in
