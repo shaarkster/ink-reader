@@ -169,7 +169,7 @@ This Android e-ink tablet has had the most varied testing. A page of doodles sho
 
 ### Einstein
 
-[Einstein](https://github.com/pguyot/Einstein) is a program that imitates a Newton and runs Apple's original software. Here the smaller version of the ink reader is added as an ordinary Newton package of about 165 KB, and you can switch it on and off.
+[Einstein](https://github.com/pguyot/Einstein) is a program that imitates a Newton and runs Apple's original software. Here the smaller version of the ink reader is added as an ordinary Newton package of about 160 KB, and you can switch it on and off.
 
 On the laptop, a script "wrote" 226 of the owner's words at normal speed. The package corrected about 50 of Rosetta's words and made none worse. When it checks a word, that typically takes 0.8 seconds. It skips the check when Rosetta is clearly right.
 
@@ -185,10 +185,10 @@ This is the big test, on a real Newton from 1997. The smaller ink reader was mad
 
 | | Full version | Small version |
 |---|---|---|
-| The network | 971 KB | 91 KB |
+| The network | 971 KB | 85 KB |
 | Needs decimal arithmetic | yes | no, whole numbers only |
 
-The small version uses the word lists in the Newton's own ROM, so its package is only about 165 KB. Since the end of December 2026 it takes each movement of the pen as one curve, some 13 a word, instead of some 130 small moves. That is about a seventh of the work, and it uses about 95 KB of memory while reading. The MessagePad's processor has no hardware for decimal numbers, so doing everything in whole numbers matters.
+The small version uses the word lists in the Newton's own ROM, so its package is only about 160 KB. Since the end of December 2026 it takes each movement of the pen as one curve, some 13 a word, instead of some 130 small moves. That is about a seventh of the work, and it uses about 95 KB of memory while reading. The MessagePad's processor has no hardware for decimal numbers, so doing everything in whole numbers matters.
 
 How long a word takes there has not been measured yet. It also has to be checked that the owner's MessagePad has the same version of Apple's software that the package was made for.
 

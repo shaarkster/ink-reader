@@ -10,16 +10,17 @@ it reads badly.
 Inputs: a model folder: model.pt (the state dict: lstm.*, out.*) and
 alphabet.json (a list of characters).
 Output: the file, big-endian; 65536 is 1 in the whole numbers:
-    'NINK', version 4, letters, hidden, layers, inputs       (6 longs)
-    the letters, a byte each (ASCII)
+    'NINK', version 5, letters, hidden, layers, inputs       (6 longs)
+    the letters, a byte each (ASCII), and zeros up to a multiple of 4
     for each layer, for each direction (forwards, backwards):
         the inputs' weights, then the hidden state's, four to a byte (-1, 0, 1
         as 0, 1, 2 in base 3, the first the lowest): for each group of four
         inputs a byte for each of the 4 x hidden gates (PyTorch's order:
         input, forget, cell, output); the first layer's inputs have a signed
         byte a weight, a column of the gates for each input;
-        three rows of 4 x hidden longs: what the inputs' sum is times (in the
-        first layer 65536 x 16 is 1), what the state's is times, the bias
+        two rows of 4 x hidden numbers of 2 bytes, no sign: what the inputs'
+        sum is times (in the first layer 65536 x 16 is 1), what the state's is
+        times; a row of longs: the bias
     the linear layer's weights, signed bytes, a column (letters + 1) for each
     of 2 x hidden; what each letter's sum is times (65536 x 256 is 1); the
     biases; the blank is first
@@ -57,6 +58,13 @@ def longs(x, one=65536):
     return np.rint(np.asarray(x) * one).astype('>i4').tobytes()
 
 
+def halves(x, one=65536):
+    v = np.rint(np.asarray(x) * one)
+    if v.min() < 0 or v.max() > 65535:
+        raise SystemExit('small_model.py: a number does not fit two bytes')
+    return v.astype('>u2').tobytes()
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('folder', type=Path)
@@ -66,19 +74,20 @@ def main():
     net = {k: v.double() for k, v in torch.load(a.folder / 'model.pt', map_location='cpu', weights_only=True).items()}
     layers = sum(k.startswith('lstm.weight_ih') for k in net) // 2
     hidden, inputs = net['lstm.weight_hh_l0'].shape[1], net['lstm.weight_ih_l0'].shape[1]
-    out = struct.pack('>4s5L', b'NINK', 4, len(letters), hidden, layers, inputs) + ''.join(letters).encode('ascii')
+    out = struct.pack('>4s5L', b'NINK', 5, len(letters), hidden, layers, inputs) + ''.join(letters).encode('ascii')
+    out += bytes(-len(letters) % 4)
     for layer in range(layers):
         for way in ('', '_reverse'):
             name = '_l%d%s' % (layer, way)
             weights = net['lstm.weight_ih' + name]
             if layer == 0:
                 by_input, times = eight(weights.numpy())
-                times = longs(times, 65536 * 16)
+                times = halves(times, 65536 * 16)
             else:
                 by_input, times = three(weights)
-                by_input, times = packed(by_input), longs(times)
+                by_input, times = packed(by_input), halves(times)
             by_state, state_times = three(net['lstm.weight_hh' + name])
-            out += by_input + packed(by_state) + times + longs(state_times)
+            out += by_input + packed(by_state) + times + halves(state_times)
             out += longs(net['lstm.bias_ih' + name] + net['lstm.bias_hh' + name])
     last, times = eight(net['out.weight'].numpy())
     out += last + longs(times, 65536 * 256) + longs(net['out.bias'])

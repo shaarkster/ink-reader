@@ -52,23 +52,24 @@ Head(const char* kind, std::initializer_list<int32_t> longs)
 }
 
 // Two letters, one layer, one cell each way.  Only the forwards cell does anything: its new value is the "a stroke starts" input's
-const int kCodes = 4 * kCurveNumbers, kFirstBias = 26 + kCodes + 4 + 2 * 16;			// (the forwards way's: input, forget, cell, output)
+const int kCodes = 4 * kCurveNumbers, kFirstBias = 28 + kCodes + 4 + 2 * 8;			// (the forwards way's: input, forget, cell, output)
 static Bytes
 TinyNetwork()
 {
-	Bytes b = Head("NINK", { 4, 2, 1, 1, kCurveNumbers });			// version, letters, hidden, layers, inputs
-	b.push_back('o'), b.push_back('x');
+	Bytes b = Head("NINK", { 5, 2, 1, 1, kCurveNumbers });			// version, letters, hidden, layers, inputs
+	b.push_back('o'), b.push_back('x'), b.push_back(0), b.push_back(0);
 	const int kNone = 40;								// four weights: 0 0 0 0
 	const int32_t one = 65536;
 	b.insert(b.end(), kCodes, 0);						// (a byte an input and gate)
-	b[b.size() - 2] = 1;								// the last input, the cell
+	b[b.size() - 2] = 125;								// the last input, the cell: 5 in all, near enough
 	b.insert(b.end(), 4, (uint8_t) kNone);
-	for (int32_t v : { 0, 0, 16 * 5 * one, 0,  0, 0, 0, 0,  20 * one, -20 * one, 0, 20 * one })
+	for (int v : { 0, 0, 16 * 5 * one / 125, 0,  0, 0, 0, 0 })
+		b.push_back((uint8_t) (v >> 8)), b.push_back((uint8_t) v);
+	for (int32_t v : { 20 * one, -20 * one, 0, 20 * one })
 		PutLong(b, v);
 	b.insert(b.end(), kCodes, 0);
 	b.insert(b.end(), 4, (uint8_t) kNone);
-	for (int i = 0; i < 12; i++)
-		PutLong(b, 0);
+	b.insert(b.end(), 32, 0);
 	for (int w : { 0, 40, 0,  0, 0, 0 })				// from each way's cell to none, o, x
 		b.push_back((uint8_t) w);
 	for (int32_t v : { 256 * one, 256 * one, 256 * one,  0, -15 * one, -30 * one })
@@ -347,7 +348,7 @@ main(int argc, char** argv)
 	bad.push_back(0);
 	EXPECT(!Opens(bad));
 	bad = net;
-	bad[26 + kCodes] = 81;
+	bad[28 + kCodes] = 81;
 	EXPECT(!Opens(bad));
 	// numbers that run over: whatever is read, nothing goes wrong
 	for (int gate = 0; gate < 4; gate++)

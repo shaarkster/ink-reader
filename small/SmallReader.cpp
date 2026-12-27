@@ -60,6 +60,21 @@ static inline Whole		Long(const uint8_t* p)
 	return (Whole) ((uint32_t) p[0] << 24 | (uint32_t) p[1] << 16 | (uint32_t) p[2] << 8 | p[3]);
 }
 
+static inline Whole		Short(const uint8_t* p)			// no sign
+{
+#if defined(__ARMEB__)
+	if (((uintptr_t) p & 1) == 0)
+	{
+#ifdef FOR_EINSTEIN
+		Whole v; __asm__("ldrh %0, [%1]" : "=r"(v) : "r"(p), "m"(*(const uint16_t*) p)); return v;
+#else
+		return *(const uint16_t*) p;
+#endif
+	}
+#endif
+	return p[0] << 8 | p[1];
+}
+
 // a table's curve at x >= 0, straight between its points (under 0, which only a damaged network's sums that ran over can be: as far out)
 static inline Whole
 Curve(const Whole* table, Whole x)
@@ -102,12 +117,12 @@ AddChances(Whole a, Whole b)
 /*---- the network ----*/
 
 static size_t
-WaySize(long inputs, long h)	{ return (size_t) (4 * h * ((inputs == kInputs ? inputs : Fours(inputs)) + Fours(h)) + 4 * 12 * h); }		// (the first layer's are bytes)
+WaySize(long inputs, long h)	{ return (size_t) (4 * h * ((inputs == kInputs ? inputs : Fours(inputs)) + Fours(h)) + 4 * 8 * h); }		// (the first layer's are bytes)
 
 bool
 OpenWhole(WholeNetwork* net, const uint8_t* bytes, size_t size)
 {
-	if (size < 24 || memcmp(bytes, "NINK", 4) != 0 || Long(bytes + 4) != 4 || Long(bytes + 20) != kInputs)
+	if (size < 24 || memcmp(bytes, "NINK", 4) != 0 || Long(bytes + 4) != 5 || Long(bytes + 20) != kInputs)
 		return false;
 	net->fLetters = Long(bytes + 8);
 	net->fHidden = Long(bytes + 12);
@@ -116,8 +131,8 @@ OpenWhole(WholeNetwork* net, const uint8_t* bytes, size_t size)
 	if (letters < 2 || letters > 128 || h < 1 || h > 128 || net->fLayers < 1 || net->fLayers > 8)
 		return false;
 	net->fAlphabet = (const char*) bytes + 24;
-	net->fBytes = bytes + 24 + net->fLetters;
-	size_t all = (size_t) (24 + net->fLetters + 2 * h * letters + 8 * letters);
+	net->fBytes = bytes + 24 + 4 * Fours(net->fLetters);		// (so that its numbers lie on their own boundaries)
+	size_t all = (size_t) (24 + 4 * Fours(net->fLetters) + 2 * h * letters + 8 * letters);
 	const uint8_t* p = net->fBytes;
 	for (long i = 0; i < net->fLayers; i++)
 		all += 2 * WaySize(i == 0 ? kInputs : 2 * h, h);
@@ -232,7 +247,7 @@ RunWay(const uint8_t* codes, const Whole* moves, const int16_t* in, long inputs,
 		}
 		AddFours(fromStates, byHidden, state, countedStates, h, wide);
 		for (long g = 0; g < wide; g++)
-			gates[g] = Times(Long(rows + 4 * g), fromInputs[g]) + Times(Long(rows + 4 * (wide + g)), fromStates[g]) + Long(rows + 4 * (2 * wide + g));
+			gates[g] = Times(Short(rows + 2 * g), fromInputs[g]) + Times(Short(rows + 2 * (wide + g)), fromStates[g]) + Long(rows + 4 * (wide + g));
 		for (long i = 0; i < h; i++)
 		{
 			cell[i] = Times(Sigmoid(gates[h + i]), cell[i]) + Times(Sigmoid(gates[i]), Tanh(gates[2 * h + i]));
@@ -323,8 +338,16 @@ WholeMoves(const WholePoint* points, const long* counts, long strokes, Whole* mo
 	if ((right - left) / height >= 4000)
 		return 0;
 	const Whole x0 = points[0].fX;
-	#define X(i)	((Whole) (((int64_t) (p[i].fX - x0) * 65536) / height))
-	#define Y(i)	((Whole) (((int64_t) (p[i].fY - top) * 65536) / height))
+	// 65536 * d / height, by one multiplication where all fits: `inverse` is short by under 1, so what it gives by 1 at most
+	const Whole inverse = height > 2 ? (Whole) (((int64_t) 1 << 32) / height) : 0;
+	const auto over = [&](Whole d) -> Whole {
+		const Whole size = d < 0 ? -d : d;
+		if (inverse == 0 || size >= 32768) return (Whole) (((int64_t) d * 65536) / height);
+		Whole q = (Whole) (Wide(size << 16, inverse) >> 32);
+		if ((size << 16) - q * height >= height) q++;
+		return d < 0 ? -q : q; };
+	#define X(i)	over(p[i].fX - x0)
+	#define Y(i)	over(p[i].fY - top)
 	long n = 0;
 	Whole lastX = 0, lastY = 0;
 	const WholePoint* p = points;
@@ -333,9 +356,13 @@ WholeMoves(const WholePoint* points, const long* counts, long strokes, Whole* mo
 		if (counts[s] == 0)
 			continue;
 		int64_t length = 0;
-		#define Step(i)	Root((uint64_t) (Wide(X(i) - X(i - 1), X(i) - X(i - 1)) + Wide(Y(i) - Y(i - 1), Y(i) - Y(i - 1))))
+		// a and b: the ends of the line from point `at`
+		Whole ax = 0, ay = 0, bx = X(0), by = Y(0);
+		const auto next = [&](long i) -> int64_t {
+			ax = bx; ay = by; bx = X(i); by = Y(i);
+			return Root((uint64_t) (Wide(bx - ax, bx - ax) + Wide(by - ay, by - ay))); };
 		for (long i = 1; i < counts[s]; i++)
-			length += Step(i);
+			length += next(i);
 		if (Wide(length, (int64_t) kPerHeight) > (int64_t) most << 16)
 			return 0;
 		long steps = 1;
@@ -353,22 +380,31 @@ WholeMoves(const WholePoint* points, const long* counts, long strokes, Whole* mo
 			continue;
 		}
 		long at = 0;
-		int64_t before = 0, after = counts[s] > 1 ? Step(1) : 0;
+		ax = bx = X(0); ay = by = Y(0);
+		int64_t before = 0, after = counts[s] > 1 ? next(1) : 0;
+		// along: k * length / (steps - 1), its whole part and what is left over
+		const int64_t whole = steps > 1 ? length / (steps - 1) : 0;
+		const long rest = steps > 1 ? (long) (length - whole * (steps - 1)) : 0;
+		int64_t along = 0; long spare = 0;
 		for (long k = 0; k < steps; k++, n++)
 		{
-			const int64_t along = steps > 1 ? (k == steps - 1 ? length : Wide((int64_t) k, length) / (steps - 1)) : 0;
+			if (k > 0)
+			{
+				along += whole; spare += rest;
+				if (spare >= steps - 1) spare -= steps - 1, along++;
+			}
 			while (at + 2 < counts[s] && after <= along)
 			{
 				at++;
 				before = after;
-				after += Step(at + 1);
+				after += next(at + 1);
 			}
-			Whole x = X(at), y = Y(at);
+			Whole x = ax, y = ay;
 			if (after > before)
 			{
 				const int64_t part = along > after ? after - before : along - before;
-				x += (Whole) (Wide(part, (int64_t) (X(at + 1) - x)) / (after - before));
-				y += (Whole) (Wide(part, (int64_t) (Y(at + 1) - y)) / (after - before));
+				x += (Whole) (Wide(part, (int64_t) (bx - x)) / (after - before));
+				y += (Whole) (Wide(part, (int64_t) (by - y)) / (after - before));
 			}
 			moves[n * 3] = n > 0 ? x - lastX : 0;
 			moves[n * 3 + 1] = n > 0 ? y - lastY : 0;
@@ -381,7 +417,6 @@ WholeMoves(const WholePoint* points, const long* counts, long strokes, Whole* mo
 }
 #undef X
 #undef Y
-#undef Step
 
 // The ink as curves, one for each movement of the pen. Lengths are in units, 2^15 to 2^16 to the ink's
 // height, a shift away from the ink's own: only the finished rows are divided by the height, by one multiplication each.

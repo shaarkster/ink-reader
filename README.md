@@ -22,7 +22,7 @@ no promise of support. Reports are welcome, and are looked at as time allows.
 |---|---|---|
 | Numbers | decimals | whole numbers only |
 | Reads the ink as | short, even steps, some 130 a word | curves, some 13 a word |
-| Network | 971 KB | 91 KB, nearly all its weights -1, 0 or 1 |
+| Network | 971 KB | 85 KB, nearly all its weights -1, 0 or 1 |
 | Used by | newton-re, built in | the package for Newtons |
 | Can learn the writer's hand | yes | no |
 
