@@ -38,23 +38,32 @@ FirstHeight(const char* s, Heights h)
 }
 
 // Of 1,080 words of one writer's 44 had such a capital: 23 mended, 2 spoiled, both after a period that was not read. (The limits are from 713 of them)
-enum { kSmallHeight = 40, kCapitalHeight = 54 };			// under: small, over: a capital; between them the ink reader says
+enum { kSmallHeight = 40, kCapitalHeight = 54,			// under: small, over: a capital; between them the ink reader says
+	kCapitalMargin = 4 * 65536 };						// a capital there is rare, one in some 50 (e^4): so much likelier must its ink be
 
 // The word chosen inside a sentence, with a small first letter in `room` if it was not written as a capital, and is no name; else as it is
-template<class List, class Ours> static const char*		// ours(i): the ink reader's guesses, the likeliest first
-SmallInside(const List* w, const char* chosen, Ours ours, long count, Heights h, char* room)
+// ours(i): the ink reader's guesses, the likeliest first. `scored`: the same with their chances, if a capital needs the margin; without, the first decides
+template<class List, class Ours> static const char*
+SmallInside(const List* w, const char* chosen, Ours ours, long count, Heights h, char* room, const WholeWord* scored = nullptr)
 {
 	const int32_t height = FirstHeight(chosen, h);
 	if (*chosen < 'A' || *chosen > 'Z' || height > kCapitalHeight) return chosen;
-	long n = 0;
+	long n = 0; bool capitals = false;
 	for (; chosen[n] != 0; n++)
 	{
-		if (n > 70 || (n > 0 && chosen[n] >= 'A' && chosen[n] <= 'Z')) return chosen;		// (an acronym)
-		room[n] = n > 0 ? chosen[n] : Lower(*chosen);
+		if (n > 70 || (scored == nullptr && n > 0 && chosen[n] >= 'A' && chosen[n] <= 'Z')) return chosen;		// (an acronym)
+		room[n] = Lower(chosen[n]);			// ("OF", too; an acronym is not listed, or not so in ours)
+		capitals = capitals || (n > 0 && room[n] != chosen[n]);
 	}
 	room[n] = 0;
-	bool small = height > 0 && height < kSmallHeight;
+	bool small = height > 0 && height < kSmallHeight && !capitals;
+	int32_t capital = INT32_MIN;
 	for (long i = 0; i < count && !small; i++)
-		if (SameWord(ours(i), chosen)) { small = *ours(i) == *room; break; }
+	{
+		if (!SameWord(ours(i), chosen)) continue;
+		if (*ours(i) == *room) { small = capital == INT32_MIN || scored[i].fScore + kCapitalMargin >= capital; break; }
+		if (scored == nullptr) break;
+		if (scored[i].fScore > capital) capital = scored[i].fScore;
+	}
 	return small && IsLetter(room[1]) && ListedSmall(w, room) ? room : chosen;		// ("climb" and "mark" are listed so, "paris" is not)
 }

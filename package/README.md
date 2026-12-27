@@ -8,7 +8,7 @@ on, and then stays on after a restart.
     python3 package/build.py --network small-model.bin [--einstein]
 
 `--einstein` leaves out instructions the Einstein emulator does not have.
-`--no-letters` leaves out [My Letters](#my-letters), about 15 KB.
+`--no-letters` leaves out [My Letters](#my-letters), about 17 KB.
 The package is `InkReader:cmrichmond`, version 1. Delete the one a Newton has
 before you install another of the same version.
 `build.py` lists the other options.
@@ -62,7 +62,7 @@ changed.
 ## How it works
 
 - The words are Apple's own, read where they lie in the ROM: about 73,800 in
-  three lists. The package holds none of them, and is about 150 KB.
+  three lists. The package holds none of them, and is about 165 KB.
 - Rosetta hands each word's guesses over through one pointer. `Hook`
   (`join.cpp`) goes in there: guesses in, the better order out.
 - `choose.inc` picks the word, from Rosetta's scores, the ink reader's, and
@@ -77,6 +77,14 @@ changed.
   and the ink reader expects an s after such a number: "19705" becomes
   "1970s". A lone digit of Rosetta's becomes "I" if the ink reader is as good
   as sure of it.
+- The reader takes each movement of the pen as one curve, some 13 a word, instead of
+  some 130 short steps. By a count of ARM instructions a word takes 10 million, not 75, and
+  94 KB of memory, not 227 (24 KB more while the curves are made). On a Boox Note Mini C, in
+  Einstein, a word took 0.12 s, before 0.45 to 0.5. A real MessagePad is not timed yet.
+- Beside Rosetta, before / with curves and the rules here: 1,764 single words by 30 others 1,524 /
+  1,597 right; the owner's 713 saved words 672 / 669, with their capitals 655 / 653; 466 more in
+  notes 429 / 428, with capitals 421 / 419; a fresh note of 71 words 62 / 62, with capitals
+  59 / 61. The other figures below were measured with the reader before, unless they say otherwise.
 - On 1,801 words by four writers the ink reader never learned from, kept back
   until the choice was made: Rosetta alone 61% right, the package before these
   rules 83%, with them 85%, and with a network that also practised on extra
@@ -87,26 +95,28 @@ changed.
   words none that was right was lost.
 - What Rosetta leaves as ink, or takes for a number, becomes the ink reader's
   word only if that is sure of it: four letters and a chance of e^-4, or two
-  letters and e^4.25. Of 36 drawings and 400 numbers none passed. A number
+  letters and e^3.5 for ink, e^4.25 for a number. Of 36 drawings none passed (with curves), nor of
+  400 numbers. A number
   Rosetta itself hardly believes (a score of 400 or worse, `#00.` for "too.")
   gives way to three letters and e^-4. Of 757 first guesses without a letter
   no right one was lost.
 - `letters.inc` lets the writer's own letters help: each close guess is drawn in
   them and laid over the ink, and one little worse but more like the ink is taken,
-  if it is a listed word without a digit. `letters.ns.in` is
+  if it is a listed word without a digit, and no rare one of two letters ("ot"). `letters.ns.in` is
   the page to write them on, and `UseLetters` takes them from its soup. In a trial outside the
   package, on the owner's 713 words 660 right became 672, on 1,764 by 30 others
   1,449 became 1,520. All letters written twice are 9 KB; about 27 KB
   more is borrowed while a word is chosen. By a count of instructions a guess
   takes a twenty-fifth of the time the reading does, and after 0.2 s no more are compared.
 - Rosetta's own word stays if it is as good as sure of it and the ink reader reads
-  nothing well (under e^-4): "AWOL" had become "took". Of 2,844 words 7 were
+  nothing well (under e^-10; before curves e^-4): "AWOL" had become "took". Of 2,844 words 7 were
   mended, none spoiled.
 - A capital inside a sentence becomes small (`inside.inc`) if the first letter is no taller
   than a small one beside the others (c, o, s, u, v, w and z, whose two forms are
-  alike), or if the ink reader has the small form first, and the word is
+  alike), or if the ink reader does not have the capital e^4 = 50 times likelier, and the word is
   listed with a small letter: "paris" is not, "mark" is, so a Mark may
-  lose his capital. Acronyms stay. Of one writer's 44 wrong capitals 23 were
+  lose his capital. So does a word all in capitals, "OF", if the ink reader has it small;
+  acronyms are not listed, and stay. Of one writer's 44 wrong capitals 23 were
   mended and 2 right ones spoiled, both after a period that was not read. A word Rosetta is sure of
   is not looked at. The package knows only the word before, in the same paragraph: a
   new line of a list there counts as the same sentence, and 11 of 137 right capitals
@@ -120,9 +130,6 @@ changed.
 - Where Rosetta's first guess has a degree sign it stands: the ink reader has none.
   Only a digit and the sign alone ("9°") give way, to a listed word the ink reader
   is sure of and Rosetta has near ("go").
-- The reader counts again only what changed by more than 1/32 since the move
-  before (`STILL`). Of 226 words, right alone / with Rosetta: exact 214 / 213,
-  1/32 213 / 214, 1/16 210 / 212, 1/8 205 / 207.
 
 ## Still missing
 
@@ -131,5 +138,5 @@ changed.
   ordinary line of some other program is read like any word.
 - It must stay on the internal store: pull out a card it runs from, and its
   code is gone with it.
-- It cannot learn the writer's hand, read words Rosetta left as ink, or join a
-  word Rosetta has split.
+- It cannot learn the writer's hand, or join a word Rosetta
+  has split.

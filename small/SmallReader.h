@@ -26,8 +26,14 @@ struct WholeNetwork
 	const uint8_t*	fBytes;			// the first layer
 };
 bool	OpenWhole(WholeNetwork* net, const uint8_t* bytes, size_t size);
-size_t	SmallRoom(const WholeNetwork* net, long moves);	// bytes of memory a reading needs
-long	WholeMoves(const WholePoint* points, const long* counts, long strokes, int32_t* moves, long most);	// ==> how many; moves nil: only counted
+// The ink as curves, some 13 a word: ==> how many, kCurveNumbers each in `rows`; 0 for none, or for more than `most`. `memory` has CurveRoom(room) bytes,
+// for a stroke of `room` even points, 50 to the ink's height
+enum { kCurveNumbers = 9 };
+size_t	CurveRoom(long room);
+long	WholeCurves(const WholePoint* points, const long* counts, long strokes, int32_t* rows, long most, void* memory, long room);
+size_t	SmallRoom(const WholeNetwork* net, long curves);	// bytes of memory a reading needs
 // ==> how many readings, the likeliest first
-long	ReadSmall(const WholeNetwork* net, const SmallWords* words, const int32_t* moves, long frames, void* memory, WholeWord* out, long room);
+long	ReadSmall(const WholeNetwork* net, const SmallWords* words, const int32_t* rows, long curves, void* memory, WholeWord* out, long room);
+// The ink as short even moves, 3 numbers each, for the writer's own letters (package/letters.inc) ==> how many; moves nil: only counted
+long	WholeMoves(const WholePoint* points, const long* counts, long strokes, int32_t* moves, long most);
 #endif

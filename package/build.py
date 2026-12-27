@@ -149,7 +149,7 @@ def main():
         network = a.network.read_bytes()
     except OSError as e:
         sys.exit('build.py: %s' % e)
-    if network[:8] != b'NINK\0\0\0\3' :
+    if network[:8] != b'NINK\0\0\0\4' :
         sys.exit('build.py: not a small network (tools/small_model.py)')
     code, places = machine_code(shlex.split(a.clang), shlex.split(a.linker), a.einstein, a.test is not None, not a.no_letters)
     try:

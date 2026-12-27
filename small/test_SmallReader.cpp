@@ -17,6 +17,8 @@
 #define OpenSmallWords	OpenSmallWords2
 #define NextPlaces		NextPlaces2
 #define WholeMoves		WholeMoves2
+#define CurveRoom		CurveRoom2
+#define WholeCurves		WholeCurves2
 #define SmallRoom		SmallRoom2
 #define ReadSmall		ReadSmall2
 #include "SmallReader.cpp"
@@ -24,6 +26,8 @@
 #undef OpenSmallWords
 #undef NextPlaces
 #undef WholeMoves
+#undef CurveRoom
+#undef WholeCurves
 #undef SmallRoom
 #undef ReadSmall
 
@@ -48,19 +52,21 @@ Head(const char* kind, std::initializer_list<int32_t> longs)
 }
 
 // Two letters, one layer, one cell each way.  Only the forwards cell does anything: its new value is the "a stroke starts" input's
-const int kFirstBias = 26 + 8 + 2 * 16;			// (the forwards way's: input, forget, cell, output)
+const int kCodes = 4 * kCurveNumbers, kFirstBias = 26 + kCodes + 4 + 2 * 16;			// (the forwards way's: input, forget, cell, output)
 static Bytes
 TinyNetwork()
 {
-	Bytes b = Head("NINK", { 3, 2, 1, 1, 3 });			// version, letters, hidden, layers, inputs
+	Bytes b = Head("NINK", { 4, 2, 1, 1, kCurveNumbers });			// version, letters, hidden, layers, inputs
 	b.push_back('o'), b.push_back('x');
-	const int kNone = 40, kThird = 49;					// four weights: 0 0 0 0; 0 0 1 0
+	const int kNone = 40;								// four weights: 0 0 0 0
 	const int32_t one = 65536;
-	for (int c : { kNone, kNone, kThird, kNone, kNone, kNone, kNone, kNone })
-		b.push_back((uint8_t) c);
-	for (int32_t v : { 0, 0, 5 * one, 0,  0, 0, 0, 0,  20 * one, -20 * one, 0, 20 * one })
+	b.insert(b.end(), kCodes, 0);						// (a byte an input and gate)
+	b[b.size() - 2] = 1;								// the last input, the cell
+	b.insert(b.end(), 4, (uint8_t) kNone);
+	for (int32_t v : { 0, 0, 16 * 5 * one, 0,  0, 0, 0, 0,  20 * one, -20 * one, 0, 20 * one })
 		PutLong(b, v);
-	b.insert(b.end(), 8, (uint8_t) kNone);
+	b.insert(b.end(), kCodes, 0);
+	b.insert(b.end(), 4, (uint8_t) kNone);
 	for (int i = 0; i < 12; i++)
 		PutLong(b, 0);
 	for (int w : { 0, 40, 0,  0, 0, 0 })				// from each way's cell to none, o, x
@@ -72,6 +78,21 @@ TinyNetwork()
 
 static bool		Opens(const Bytes& b)		{ WholeNetwork n; return OpenWhole(&n, b.data(), b.size()); }
 
+// ==> how many curves, the room for no more of them and what lies after the memory untouched
+static long
+Curves(const std::vector<WholePoint>& points, const std::vector<long>& counts, std::vector<int32_t>& rows, long most = 1000, long room = 2000)
+{
+	const size_t numbers = (size_t) (most * kCurveNumbers), bytes = CurveRoom(room), kGuard = 64;
+	rows.assign(numbers + kGuard, 0x5a5a5a5a);
+	std::vector<int64_t> memory(bytes / 8 + kGuard, 0x5a5a5a5a);
+	const long n = WholeCurves(points.data(), counts.data(), (long) counts.size(), rows.data(), most, memory.data(), room);
+	EXPECT(n >= 0 && n <= most);
+	for (size_t i = 0; i < kGuard; i++)
+		EXPECT(rows[numbers + i] == 0x5a5a5a5a && (i == 0 || memory[bytes / 8 + i] == 0x5a5a5a5a));
+	rows.resize((size_t) n * kCurveNumbers);
+	return n;
+}
+
 // ==> the likeliest reading, "-" for none, "refused" when the network is
 static std::string
 Read(const Bytes& network, const SmallWords& words, const std::vector<WholePoint>& points, const std::vector<long>& counts, double* score = nullptr)
@@ -79,19 +100,18 @@ Read(const Bytes& network, const SmallWords& words, const std::vector<WholePoint
 	WholeNetwork net;
 	if (!OpenWhole(&net, network.data(), network.size()))
 		return "refused";
-	const long strokes = (long) counts.size(), n = WholeMoves(points.data(), counts.data(), strokes, nullptr, 4000);
+	std::vector<int32_t> rows;
+	const long n = Curves(points, counts, rows);
 	if (n < 1)
 		return "-";
-	std::vector<int32_t> moves((size_t) n * 3);
-	EXPECT(WholeMoves(points.data(), counts.data(), strokes, moves.data(), n) == n);
 	const size_t room = SmallRoom(&net, n), kGuard = 4096;		// (what lies after what it asked for must stay as it is)
 	uint8_t* memory = (uint8_t*) malloc(room + kGuard);
 	memset(memory + room, 0xa5, kGuard);
 	WholeWord out[5];
-	const long found = ReadSmall(&net, &words, moves.data(), n, memory, out, 5);
+	const long found = ReadSmall(&net, &words, rows.data(), n, memory, out, 5);
 	WholeWord again[5];
 	memset(memory, 0x5a, room);
-	bool same = ReadSmall2(&net, &words, moves.data(), n, memory, again, 5) == found;
+	bool same = ReadSmall2(&net, &words, rows.data(), n, memory, again, 5) == found;
 	for (long i = 0; same && i < found; i++)
 		same = out[i].fScore == again[i].fScore && strcmp(out[i].fText, again[i].fText) == 0;
 	EXPECT(same);
@@ -191,6 +211,55 @@ TestLists()
 	EXPECT(!OpenSmallWords(&words, rom.data()));
 }
 
+// The ink as curves
+static void
+TestCurves()
+{
+	std::vector<int32_t> rows, larger;
+	const auto near = [&](size_t at, double x) { return at < rows.size() && fabs(rows[at] / 65536. - x) < .002; };
+	const auto are = [&](size_t row, std::vector<double> x) { bool all = true; for (size_t i = 0; i < x.size(); i++) all = all && near(row * kCurveNumbers + i, x[i]); return all; };
+	EXPECT(Curves({ { 7, 7 } }, { 1 }, rows) == 1 && are(0, { 0, 0, 0, 0, 0, 0, 0, 0, 1 }));
+	// a long plain stroke is two; a short one is not
+	EXPECT(Curves({ { 0, 0 }, { 0, 160 } }, { 2 }, rows) == 2 && are(0, { 0, 0, 0, .5, 0, 1 / 6., 0, -1 / 6., 1 }) && are(1, { 0, 0, 0, .5, 0, 1 / 6., 0, -1 / 6., 0 }));
+	// a second stroke: from the first one's end to its start
+	EXPECT(Curves({ { 0, 0 }, { 0, 160 }, { 80, 0 }, { 104, 48 } }, { 2, 2 }, rows) == 3 && are(2, { .5, -1, .15, .3, .05, .1, -.05, -.1, 1 }));
+	// a corner: two curves, one stroke begun
+	EXPECT(Curves({ { 0, 0 }, { 0, 160 }, { 160, 160 } }, { 3 }, rows) == 2 && near(8, 1) && near(9 + 8, 0) && near(9, 0) && near(9 + 2, 1) && fabs(rows[3] / 65536. - 1) < .03);
+	// an arch, in two sizes, the same
+	std::vector<WholePoint> arch, twice;
+	for (int i = 0; i <= 40; i++)
+	{
+		const int32_t x = (int32_t) lround(1000 * cos(i * M_PI / 40)), y = (int32_t) lround(-1000 * sin(i * M_PI / 40));
+		arch.push_back({ x, y }), twice.push_back({ 32 * x + 5, 32 * y - 9 });
+	}
+	const long n = Curves(arch, { 41 }, rows);
+	EXPECT(n >= 1 && n <= 4 && Curves(twice, { 41 }, larger) == n);
+	for (size_t i = 0; i < rows.size() && i < larger.size(); i++)
+		EXPECT(abs(rows[i] - larger[i]) < 200);
+	double x = 0, y = 0;
+	for (long k = 0; k < n; k++)
+		x += rows[(size_t) k * kCurveNumbers + 2] / 65536., y += rows[(size_t) k * kCurveNumbers + 3] / 65536.;
+	EXPECT(fabs(x + 2) < .01 && fabs(y) < .01);
+	// no room for the curves, or for the even points; none, or too wide
+	EXPECT(Curves(arch, { 41 }, rows, 1000, 10) == 0 && Curves({ { 0, 0 }, { 0, 160 }, { 80, 0 }, { 160, 160 } }, { 2, 2 }, rows, 1) == 0);
+	EXPECT(Curves({}, {}, rows) == 0 && Curves({ { 0, 0 }, { 300, 1 } }, { 2 }, rows) == 0);
+	// any ink at all: nothing goes wrong
+	srand(3);
+	for (int i = 0; i < 3000; i++)
+	{
+		std::vector<WholePoint> p;
+		std::vector<long> c;
+		const int32_t wide = 1 << rand() % 30, high = 1 << rand() % 30, atX = rand() % 2 == 0 ? 0 : (int32_t) ((uint32_t) rand() << 1), atY = rand() % 2 == 0 ? 0 : INT32_MIN;
+		for (int s = 1 + rand() % 5; s > 0; s--)
+		{
+			c.push_back(rand() % (i % 3 == 0 ? 4 : 60));
+			for (long k = 0; k < c.back(); k++)
+				p.push_back(rand() % 5 == 0 && !p.empty() ? p.back() : WholePoint{ (int32_t) ((uint32_t) atX + (uint32_t) (rand() % wide)), (int32_t) ((uint32_t) atY + (uint32_t) (rand() % high)) });
+		}
+		Curves(p, c, rows, 1 + rand() % 200, 1 + rand() % 3000);
+	}
+}
+
 // A list of one's own, as text
 static void
 TestText()
@@ -278,7 +347,7 @@ main(int argc, char** argv)
 	bad.push_back(0);
 	EXPECT(!Opens(bad));
 	bad = net;
-	bad[26] = 81;
+	bad[26 + kCodes] = 81;
 	EXPECT(!Opens(bad));
 	// numbers that run over: whatever is read, nothing goes wrong
 	for (int gate = 0; gate < 4; gate++)
@@ -304,6 +373,7 @@ main(int argc, char** argv)
 		read += Upright(n, i % 2 == 0 ? list : many.fWords, 1 + i % (i % 2 == 0 ? 4 : 12)) != "refused";
 	}
 	EXPECT(read > 1000);
+	TestCurves();
 	TestLists();
 	TestFull();
 	TestText();

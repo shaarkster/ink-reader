@@ -31,7 +31,7 @@ enum : Word { kBinaryData = 0x828, kLength = 0x978, kDisposPtr = 0x1780, kGetHea
 template<class R, class... A> static inline R Rom(Word place, A... a) { return ((R (*)(A...)) (0x01800000 + place))(a...); }
 static inline Ref MakeInt(int32_t v) { return (Ref) ((Word) v << 2); }
 
-enum { kMark = 0x4a4f494e, kSeen = 8, kMostPoints = 3000, kMostMoves = 400, kMost = 10,
+enum { kMark = 0x4a4f494e, kSeen = 8, kMostPoints = 3000, kMostMoves = 400, kMostCurves = 128, kMostEven = 2048, kMost = 10,
 	kMostTicks = 12 };				// for comparing with the letters, in sixtieths: then what is not compared yet is left out
 enum { kNotDone, kLeft, kAgreed, kChanged, kNoRoom, kNotRead, kSure, kRescued, kCut };	// what became of a word
 enum : Word { kAreaWords = 0x4e0, kAreaNoWords = 0x1001 };		// (RosRecognizer.cpp's AreaTakesWords)
@@ -125,31 +125,40 @@ WritingPassword(Word view)
 	return (Word) Rom<Ref>(kGetVar, view, &s) != kNil;
 }
 
-// `most`: the moves that may be read, less these afterwards
+// `most`: the curves that may be read, less these afterwards
 static long
 ReadPoints(Join* join, const WholePoint* points, const long* counts, long strokes, WholeWord* ours, long room, long* most, Word* what, Comparing* c)
 {
-	const long frames = WholeMoves(points, counts, strokes, nullptr, kMostMoves);
-	*what = kNotRead;
-	if (frames < 1 || frames > *most) return 0;
-	*most -= frames;
-	int32_t* moves = Rom<int32_t*>(kNewPtr, (Word) frames * 12);
-	void* memory = moves != nullptr ? Rom<void*>(kNewPtr, (Word) SmallRoom(&join->fNetwork, frames)) : nullptr;
-	long n = 0;
-	if (memory == nullptr) *what = kNoRoom;
-	else
+	*what = kNoRoom;
+	int32_t* rows = Rom<int32_t*>(kNewPtr, (Word) kMostCurves * kCurveNumbers * 4);
+	void* memory = rows != nullptr ? Rom<void*>(kNewPtr, (Word) CurveRoom(kMostEven)) : nullptr;
+	long n = 0, curves = 0;
+	if (memory != nullptr)
 	{
-		WholeMoves(points, counts, strokes, moves, frames);
-		n = ReadSmall(&join->fNetwork, &join->fWords, moves, frames, memory, ours, room);
+		curves = WholeCurves(points, counts, strokes, rows, *most < kMostCurves ? *most : kMostCurves, memory, kMostEven);
 		Rom<void>(kDisposPtr, memory);
-#ifdef LETTERS
-		if (c != nullptr && n > 0 && join->fLetters.fSize > 0 && (memory = Rom<void*>(kNewPtr, (Word) ComparingRoom(frames, kMostMoves))) != nullptr)
-			BeginComparing(c, &join->fLetters, moves, frames, kMostMoves, memory);
-#else
-		(void) c;
-#endif
+		if (curves == 0) *what = kNotRead;
+		*most -= curves;
 	}
-	if (moves != nullptr) Rom<void>(kDisposPtr, moves);
+	if (curves > 0 && (memory = Rom<void*>(kNewPtr, (Word) SmallRoom(&join->fNetwork, curves))) != nullptr)
+	{
+		*what = kNotRead;
+		n = ReadSmall(&join->fNetwork, &join->fWords, rows, curves, memory, ours, room);
+		Rom<void>(kDisposPtr, memory);
+	}
+	if (rows != nullptr) Rom<void>(kDisposPtr, rows);
+#ifdef LETTERS
+	const long frames = c != nullptr && n > 0 && join->fLetters.fSize > 0 ? WholeMoves(points, counts, strokes, nullptr, kMostMoves) : 0;
+	if (frames > 0 && (rows = Rom<int32_t*>(kNewPtr, (Word) frames * 12)) != nullptr)
+	{
+		WholeMoves(points, counts, strokes, rows, frames);
+		if ((memory = Rom<void*>(kNewPtr, (Word) ComparingRoom(frames, kMostMoves))) != nullptr)
+			BeginComparing(c, &join->fLetters, rows, frames, kMostMoves, memory);
+		Rom<void>(kDisposPtr, rows);
+	}
+#else
+	(void) c;
+#endif
 	return n;
 }
 
@@ -186,14 +195,14 @@ ReadStrokes(Join* join, Word self, Word strokes, const char* rosettas, WholeWord
 				p->fY = Rom<int32_t>(kSampleY, self, at) >> 13;
 			}
 		}
-		long most = kMostMoves;
+		long most = kMostCurves;
 		n = ReadPoints(join, points, counts, (long) strokes, ours, kOurs, &most, what, c);
 		*heights = MeasureHeights(points, counts, (long) strokes);
 		WholePoint* room = nullptr;
 		if (n > 0 && cut != nullptr && CutWorthTrying(&join->fWords, rosettas, ours) && (room = Rom<WholePoint*>(kNewPtr, (Word) total * (Word) sizeof(WholePoint))) != nullptr)
 		{
 			Word piece;
-			most = (kMostMoves - most) * kCutWork;
+			most = (kMostCurves - most) * kCutWork;
 			Cut(points, counts, (long) strokes, room, cut, [&](const WholePoint* p, const long* sizes, long some, WholeWord* word) {
 				return ReadPoints(join, p, sizes, some, word, 1, &most, &piece, nullptr) > 0; });
 			Rom<void>(kDisposPtr, room);
@@ -337,15 +346,17 @@ Better(Join* join, Word self, char** words, UniChar* scores, Word strokes, Word 
 	}
 	Settle(ours, n);
 	MIsTh(words[0], ours, n);
+	const auto asWritten = [&](const char* chosen) { return inside ? SmallInside(&join->fWords, chosen, [&](long i) { return ours[i].fText; }, n, heights, cut.fText, ours) : chosen; };
 	if (after)
 	{
 		Tell(told->fOurs, ours[0].fText);
 		told->fWhat = kLeft;
-		if (!IsWordAfterAll(ours, n, scores[0]) && !IsDecadeAfterAll(words[0], ours, n) && !IsIAfterAll(words[0], ours, n)) return 0;
-		Tell(told->fChosen, ours[0].fText);
+		if (!IsWordAfterAll(ours, n, scores[0], kShortInkChance) && !IsDecadeAfterAll(words[0], ours, n) && !IsIAfterAll(words[0], ours, n)) return 0;
+		const char* chosen = asWritten(ours[0].fText);
+		Tell(told->fChosen, chosen);
 		told->fWhat = kRescued;
 		Word m = 0;
-		for (long i = 0; i < n; i++) list[m] = ours[i].fText, with[m++] = ink ? kInkWordScore : scores[0];
+		for (long i = 0; i < n; i++) list[m] = i == 0 ? chosen : ours[i].fText, with[m++] = ink ? kInkWordScore : scores[0];
 		for (Word i = 0; !ink && i < count && m < kMost; i++) list[m] = words[i], with[m++] = scores[i];
 		return m;
 	}
@@ -357,7 +368,7 @@ Better(Join* join, Word self, char** words, UniChar* scores, Word strokes, Word 
 		return -1; });
 	told->fStrokes += (Rom<Word>(kTicks) - then) << 16;
 	if (Decade(chosen, cut.fText)) chosen = cut.fText;		// ("SOs" is no word)
-	if (inside) chosen = SmallInside(&join->fWords, chosen, [&](long i) { return ours[i].fText; }, n, heights, cut.fText);
+	chosen = asWritten(chosen);
 	Tell(told->fOurs, ours[0].fText); Tell(told->fChosen, chosen);
 	told->fWhat = Equal(chosen, words[0]) ? kAgreed : kChanged;
 	return InOrder(chosen, ours[0].fText, words, scores, count, list, with);

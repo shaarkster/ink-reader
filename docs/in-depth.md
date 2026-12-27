@@ -69,7 +69,7 @@ The two readers work very differently, so they make different mistakes. A small 
 
 The other guesses are kept, so you can still pick a different word if the choice is wrong.
 
-**Words left as ink.** When Rosetta gives up, it leaves the word as a drawing. As an option, the ink reader can try these too. It only steps in for words of four letters or more when it is fairly sure, so that drawings stay drawings. In a test with a page of 36 doodles, none would have been turned into a word.
+**Words left as ink.** When Rosetta gives up, it leaves the word as a drawing. As an option, the ink reader can try these too. It only steps in for words of four letters or more when it is fairly sure, so that drawings stay drawings. The small reader also takes shorter words, such as "to", when it is very sure. In a test with a page of 36 doodles, none would have been turned into a word.
 
 **What Rosetta still does.** It decides where words begin and end. The chooser also leaves numbers and lone punctuation marks to it.
 
@@ -169,7 +169,7 @@ This Android e-ink tablet has had the most varied testing. A page of doodles sho
 
 ### Einstein
 
-[Einstein](https://github.com/pguyot/Einstein) is a program that imitates a Newton and runs Apple's original software. Here the smaller version of the ink reader is added as an ordinary Newton package of about 140 KB, and you can switch it on and off.
+[Einstein](https://github.com/pguyot/Einstein) is a program that imitates a Newton and runs Apple's original software. Here the smaller version of the ink reader is added as an ordinary Newton package of about 165 KB, and you can switch it on and off.
 
 On the laptop, a script "wrote" 226 of the owner's words at normal speed. The package corrected about 50 of Rosetta's words and made none worse. When it checks a word, that typically takes 0.8 seconds. It skips the check when Rosetta is clearly right.
 
@@ -185,13 +185,12 @@ This is the big test, on a real Newton from 1997. The smaller ink reader was mad
 
 | | Full version | Small version |
 |---|---|---|
-| The network | 971 KB | 87 KB |
-| Words right, of 278 | 260 | 259 |
+| The network | 971 KB | 91 KB |
 | Needs decimal arithmetic | yes | no, whole numbers only |
 
-The small version uses the word lists in the Newton's own ROM, so its package is only about 140 KB. It uses about 145 KB of memory while reading. The MessagePad's processor has no hardware for decimal numbers, so doing everything in whole numbers matters.
+The small version uses the word lists in the Newton's own ROM, so its package is only about 165 KB. Since the end of December 2026 it takes each movement of the pen as one curve, some 13 a word, instead of some 130 small moves. That is about a seventh of the work, and it uses about 95 KB of memory while reading. The MessagePad's processor has no hardware for decimal numbers, so doing everything in whole numbers matters.
 
-From counting the work involved, a word should take at least half a second. That is a guess until it can be measured. It also has to be checked that the owner's MessagePad has the same version of Apple's software that the package was made for.
+How long a word takes there has not been measured yet. It also has to be checked that the owner's MessagePad has the same version of Apple's software that the package was made for.
 
 ## Limits
 

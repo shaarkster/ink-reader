@@ -2,21 +2,24 @@
 """Turn a trained network into the file small/SmallReader.cpp reads.
 
 Purpose: as full_model.py, for the small reader: every weight between the
-cells becomes -1, 0 or 1 times a number of its row's. The network must have
-been trained so (with the same rule as `three` below), or it reads badly.
+cells becomes -1, 0 or 1 times a number of its row's; the first layer's
+inputs keep 8 bits. The network must have been trained so (with the same rule
+as `three` below), on the curves WholeCurves makes (small/SmallReader.cpp), or
+it reads badly.
 
 Inputs: a model folder: model.pt (the state dict: lstm.*, out.*) and
 alphabet.json (a list of characters).
 Output: the file, big-endian; 65536 is 1 in the whole numbers:
-    'NINK', version 3, letters, hidden, layers, inputs       (6 longs)
+    'NINK', version 4, letters, hidden, layers, inputs       (6 longs)
     the letters, a byte each (ASCII)
     for each layer, for each direction (forwards, backwards):
         the inputs' weights, then the hidden state's, four to a byte (-1, 0, 1
         as 0, 1, 2 in base 3, the first the lowest): for each group of four
         inputs a byte for each of the 4 x hidden gates (PyTorch's order:
-        input, forget, cell, output);
-        three rows of 4 x hidden longs: what the inputs' sum is times, what
-        the state's is times, the bias
+        input, forget, cell, output); the first layer's inputs have a signed
+        byte a weight, a column of the gates for each input;
+        three rows of 4 x hidden longs: what the inputs' sum is times (in the
+        first layer 65536 x 16 is 1), what the state's is times, the bias
     the linear layer's weights, signed bytes, a column (letters + 1) for each
     of 2 x hidden; what each letter's sum is times (65536 x 256 is 1); the
     biases; the blank is first
@@ -44,6 +47,12 @@ def packed(t):
     return (t.reshape(t.shape[0], -1, 4) @ [1, 3, 9, 27]).T.astype(np.uint8).tobytes()
 
 
+def eight(w):
+    """The weights as signed bytes, a column after another, and the number each row is times."""
+    times = np.maximum(abs(w).max(1), 1e-9) / 127
+    return np.rint(w / times[:, None]).astype(np.int8).T.tobytes(), times
+
+
 def longs(x, one=65536):
     return np.rint(np.asarray(x) * one).astype('>i4').tobytes()
 
@@ -57,17 +66,22 @@ def main():
     net = {k: v.double() for k, v in torch.load(a.folder / 'model.pt', map_location='cpu', weights_only=True).items()}
     layers = sum(k.startswith('lstm.weight_ih') for k in net) // 2
     hidden, inputs = net['lstm.weight_hh_l0'].shape[1], net['lstm.weight_ih_l0'].shape[1]
-    out = struct.pack('>4s5L', b'NINK', 3, len(letters), hidden, layers, inputs) + ''.join(letters).encode('ascii')
+    out = struct.pack('>4s5L', b'NINK', 4, len(letters), hidden, layers, inputs) + ''.join(letters).encode('ascii')
     for layer in range(layers):
         for way in ('', '_reverse'):
             name = '_l%d%s' % (layer, way)
-            by_input, input_times = three(net['lstm.weight_ih' + name])
+            weights = net['lstm.weight_ih' + name]
+            if layer == 0:
+                by_input, times = eight(weights.numpy())
+                times = longs(times, 65536 * 16)
+            else:
+                by_input, times = three(weights)
+                by_input, times = packed(by_input), longs(times)
             by_state, state_times = three(net['lstm.weight_hh' + name])
-            out += packed(by_input) + packed(by_state) + longs(input_times) + longs(state_times)
+            out += by_input + packed(by_state) + times + longs(state_times)
             out += longs(net['lstm.bias_ih' + name] + net['lstm.bias_hh' + name])
-    last = net['out.weight'].numpy()
-    times = np.maximum(abs(last).max(1), 1e-6) / 127
-    out += np.rint(last / times[:, None]).astype(np.int8).T.tobytes() + longs(times, 65536 * 256) + longs(net['out.bias'])
+    last, times = eight(net['out.weight'].numpy())
+    out += last + longs(times, 65536 * 256) + longs(net['out.bias'])
     a.output.write_bytes(out)
     print('%d letters, %d layers of %d, %d bytes' % (len(letters), layers, hidden, len(out)))
 

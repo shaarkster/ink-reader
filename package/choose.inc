@@ -1,7 +1,7 @@
 // Which of Rosetta's guesses and the ink reader's goes first: for join.cpp, after letters.inc.
 // The choice (the weights of newton-re's WordChooser.cpp): 1024 is 1
 enum { kOurs = 5, kLanguage = 154, kInk = 256, kNotOurs = 12 * 1024, kNotRosettas = 150, kNoWord = -14131, kListed = -9 * 1024,
-	kUnsure = -12 * 1024, kUnsureLetter = -1536,	// (a best guess of ours under kUnsure, and under kUnsureLetter for each letter, says nothing)
+	kUnsure = -18 * 1024, kUnsureLetter = -2304,	// (a best guess of ours under kUnsure, and under kUnsureLetter for each letter, says nothing)
 	kUnlike = 12 };	// (what a distance of 1 from the ink costs a guess: 10 to 40 do as well)
 
 #include "rules.inc"
@@ -88,7 +88,7 @@ Choose(const SmallWords* w, char** words, const UniChar* scores, long count, con
 		const int32_t under = Value(w, s, i < count ? scores[i] : scores[0] + kNotRosettas, ours, ourCount) - least, farthest = its - (under + most) / kUnlike;
 		bool digits = false;
 		for (const char* p = s; *p != 0; p++) digits = digits || (*p >= '0' && *p <= '9');		// (a "9" may be more like a "g" than the writer's own)
-		if (farthest <= 0 || digits || !Bare(s, capital, other) || Equal(other, bare) || !Listed(w, s)) continue;
+		if (farthest <= 0 || digits || !Bare(s, capital, other) || Equal(other, bare) || !Listed(w, s) || (Size(other) == 2 && Language(w, s) == kListed)) continue;		// ("ot" is listed: it went before "of")
 		const int32_t d = far(other, farthest);
 		if (d >= 0 && d < farthest) most = kUnlike * (its - d) - under, best = s;
 	}

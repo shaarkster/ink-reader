@@ -3,7 +3,7 @@
 //   readsmall small-model.bin rom.bin file.strokes...		the Newton's words: the US 2.1 ROM (717006), 8 MB, as newton-re's extract_rom.py makes it
 //   readsmall small-model.bin words.tsv file.strokes...	your own: the list readink takes, with no bonus but 0, 1.5, 3 and 4.5 (WordLists.h)
 //
-// A .strokes file is readink's. Prints "name<TAB>reading<TAB>score<TAB>moves<TAB>ms" for each, and at the end the most memory used.
+// A .strokes file is readink's. Prints "name<TAB>reading<TAB>score<TAB>curves<TAB>ms" for each, and at the end the most memory used.
 // ALL=1: every reading, "word/score". UNIT (8): how many whole numbers a unit of the files becomes; a Newton's own are eighths of a pixel.
 // (The only decimals are here, reading the files.)
 #include "WordLists.h"
@@ -36,10 +36,11 @@ int main(int argc, char** argv)
 		string s = All(argv[a]); vector<WholePoint> p; vector<long> counts; float x, y, ms; int flag;
 		for (const char* l = s.c_str(); l != nullptr && *l != 0; l = strchr(l, '\n') != nullptr ? strchr(l, '\n') + 1 : nullptr)
 			if (sscanf(l, "%f %f %f %d", &x, &y, &ms, &flag) == 4) { if (flag == 0) counts.push_back(0); if (counts.empty()) continue; p.push_back({ (int32_t) lround(x * unit), (int32_t) lround(y * unit) }); counts.back()++; }
-		const double t = now(); long frames = WholeMoves(p.data(), counts.data(), (long) counts.size(), nullptr, 4000), found = 0; WholeWord out[5];
-		if (frames > 0) { vector<int32_t> moves((size_t) frames * 3); WholeMoves(p.data(), counts.data(), (long) counts.size(), moves.data(), frames); const size_t size = SmallRoom(&n, frames); if (size > most) most = size; void* m = malloc(size); found = ReadSmall(&n, &words, moves.data(), frames, m, out, 5); free(m); }
+		const double t = now(); const long kMost = 1000, kEven = 4000; vector<int32_t> rows(kMost * kCurveNumbers); vector<int64_t> even(CurveRoom(kEven) / 8 + 1); WholeWord out[5];
+		const long curves = WholeCurves(p.data(), counts.data(), (long) counts.size(), rows.data(), kMost, even.data(), kEven); long found = 0;
+		if (curves > 0) { const size_t size = SmallRoom(&n, curves); if (size > most) most = size; void* m = malloc(size); found = ReadSmall(&n, &words, rows.data(), curves, m, out, 5); free(m); }
 		if (getenv("ALL") != nullptr) { printf("%s", argv[a]); for (long i = 0; i < found; i++) printf("\t%s/%.3f", out[i].fText, out[i].fScore / 65536.); printf("\n"); continue; }		// ALL=1: every guess
-		printf("%s\t%s\t%.4f\t%ld\t%.2f\n", argv[a], found > 0 ? out[0].fText : "", found > 0 ? out[0].fScore / 65536. : 0, frames, now() - t);
+		printf("%s\t%s\t%.4f\t%ld\t%.2f\n", argv[a], found > 0 ? out[0].fText : "", found > 0 ? out[0].fScore / 65536. : 0, curves, now() - t);
 	}
 	fprintf(stderr, "most memory %zu, for none %zu\n", most, SmallRoom(&n, 0));
 }

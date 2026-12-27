@@ -27,7 +27,7 @@ Pick(const SmallWords* w, std::vector<char*> r, std::vector<UniChar> s, WholeWor
 	static char room[kNumberRoom];
 	const char* number = s[0] < kInkScore ? Number(w, r.data(), s.data(), (long) r.size(), room) : nullptr;
 	if (number != nullptr) return number;
-	if (!letters || s[0] >= kInkScore) return IsWordAfterAll(ours, n, s[0]) || IsDecadeAfterAll(r[0], ours, n) || IsIAfterAll(r[0], ours, n) ? ours[0].fText : r[0];
+	if (!letters || s[0] >= kInkScore) return IsWordAfterAll(ours, n, s[0], kShortInkChance) || IsDecadeAfterAll(r[0], ours, n) || IsIAfterAll(r[0], ours, n) ? ours[0].fText : r[0];
 	const char* degrees = Degrees(r.data(), s.data(), (long) r.size());
 	if (Sure(w, r.data(), s.data(), (long) r.size())) return degrees != nullptr ? degrees : r[0];
 	const char* chosen = KeepRosettas(r.data(), s.data(), (long) r.size(), ours);
@@ -74,11 +74,12 @@ main(int argc, char** argv)
 	CHECK(Language(&w, "oooo") == kNoWord && Language(&w, "x") == kNoWord && Language(&w, "ox") == kNoWord && Language(&w, "") == kNoWord && Language(&w, ".") == kNoWord);
 	auto word = [](const char* text, double chance) { WholeWord o; memset(&o, 0, sizeof(o)); snprintf(o.fText, sizeof(o.fText), "%s", text); o.fScore = (int32_t) (chance * 65536); return o; };
 	struct { const char* fText; double fChance; UniChar fScore; bool fWord; } const after[] = {
-		{ "water", .99, 900, true }, { "gets", -4, 900, true }, { "gets", -4.1, 900, false }, { "get", 4.5, 900, false }, { "don't", 0, 900, true },
+		{ "water", .99, 900, true }, { "gets", -4, 900, true }, { "gets", -4.1, 900, false }, { "get", 4.5, 900, true }, { "to", 3.5, 900, true }, { "to", 3.4, 900, false }, { "a", 4.5, 900, false }, { "don't", 0, 900, true },
 		{ "abcd1", 4, 900, false }, { "", 4.5, 900, false }, { "to", 4.5, 0, true }, { "to.", 4.25, 399, true }, { "be", 3.93, 899, false },
 		{ "a", 4.5, 899, false }, { "18", 4.5, 899, false }, { "???", 4.5, 899, false },
 		{ "too.", -4, 400, true }, { "too.", -4, 399, false }, { "too.", -4.1, 899, false }, { "to.", 3, 899, false } };	// (a number Rosetta hardly believes)
-	for (const auto& a : after) { const WholeWord o = word(a.fText, a.fChance); CHECK(IsWordAfterAll(&o, 1, a.fScore) == a.fWord); }
+	for (const auto& a : after) { const WholeWord o = word(a.fText, a.fChance); CHECK(IsWordAfterAll(&o, 1, a.fScore, kShortInkChance) == a.fWord); }
+	{ const WholeWord o = word("to", 4.5); CHECK(!IsWordAfterAll(&o, 1, 900)); }		// (newton-re's way)
 	CHECK(!IsWordAfterAll(nullptr, 0, kInkScore));
 	char x[] = "xqzz", y[] = "yqzz"; char* r[] = { x, y }; const UniChar s[] = { 200, 210 };
 	WholeWord o = word("zzz", kUnsure / 1024. - .1);
@@ -140,10 +141,10 @@ main(int argc, char** argv)
 	{ WholeWord g[] = { word("a;\"", 1), word("b", 0), word("c", 0), word("d,?", -3), word("e", -4) }; Settle(g, 5);
 	  const char* want[] = { "b", "c", "a;\"", "e", "d,?" }; for (int i = 0; i < 5; i++) CHECK(Equal(g[i].fText, want[i])); CHECK(g[2].fScore == -65536 && g[1].fScore == 0); Settle(g, 0); }
 	// a long word may be less sure
-	{ char t[] = "xyoooo"; char* g[] = { t }; const UniChar a[] = { 300 }; WholeWord o1 = word("ooo", -11.9); CHECK(Choose(&w, g, a, 1, &o1, 1, NotCompared) == o1.fText);
-	  o1.fScore = -13 * 65536; CHECK(Choose(&w, g, a, 1, &o1, 1, NotCompared) == t); }
-	{ const WordLists ten({ { "oooooooooo", 0 } }, {}, {}); char t[] = "xyoooo"; char* g[] = { t }; const UniChar a[] = { 300 }; WholeWord o1 = word("oooooooooo", -14.9);
-	  CHECK(Choose(&ten.fWords, g, a, 1, &o1, 1, NotCompared) == o1.fText); o1.fScore = -15 * 65536 - 65; CHECK(Choose(&ten.fWords, g, a, 1, &o1, 1, NotCompared) == t); }
+	{ char t[] = "xyoooo"; char* g[] = { t }; const UniChar a[] = { 300 }; WholeWord o1 = word("ooo", -17.9); CHECK(Choose(&w, g, a, 1, &o1, 1, NotCompared) == o1.fText);
+	  o1.fScore = -19 * 65536; CHECK(Choose(&w, g, a, 1, &o1, 1, NotCompared) == t); }
+	{ const WordLists ten({ { "oooooooooo", 0 } }, {}, {}); char t[] = "xyoooo"; char* g[] = { t }; const UniChar a[] = { 300 }; WholeWord o1 = word("oooooooooo", -22.4);
+	  CHECK(Choose(&ten.fWords, g, a, 1, &o1, 1, NotCompared) == o1.fText); o1.fScore = -22 * 65536 - 32768 - 65; CHECK(Choose(&ten.fWords, g, a, 1, &o1, 1, NotCompared) == t); }
 
 	{ const WholeWord bad = word("these,", -4.6), fair = word("asset.", -4.4);
 	  CHECK(CutWorthTrying(&w, "Megas", &bad) && !CutWorthTrying(&w, "Megas", &fair) && !CutWorthTrying(&w, "oo", &bad)); }
@@ -205,9 +206,9 @@ main(int argc, char** argv)
 	  CHECK(Choose(s, g, at, 2, nullptr, 0, near("Sun")) == a2 && Choose(s, g, at, 2, nullptr, 0, near("Son")) == a1 && Choose(s, g, at, 2, nullptr, 0, near("x")) == a1 && Choose(s, g, at, 2, nullptr, 0, NotCompared) == a1);
 	  CHECK(Choose(s, h, at + 1, 2, nullptr, 0, near("Sxn")) == a1 && Choose(s, k, at + 1, 2, nullptr, 0, near("S0n")) == a1); }
 	// an acronym Rosetta is sure of stays, if we read nothing well
-	{ char a[] = "AW0L", b[] = "AWOL", c[] = "Awol"; char* g[] = { a, b, c }; UniChar at[] = { 0, 45, 120 }; WholeWord o[1]; strcpy(o[0].fText, "took"); o[0].fScore = -5 * 65536;
-	  CHECK(KeepRosettas(g, at, 3, o) == b); at[1] = 46; CHECK(KeepRosettas(g, at, 3, o) == nullptr); at[1] = 45; o[0].fScore = -4 * 65536; CHECK(KeepRosettas(g, at, 3, o) == nullptr);
-	  o[0].fScore = -5 * 65536; at[0] = at[1] = 46; CHECK(KeepRosettas(g, at, 3, o) == nullptr); at[0] = at[1] = 0; CHECK(KeepRosettas(g, at, 1, o) == nullptr); CHECK(KeepRosettas(g + 1, at, 1, o) == b); }
+	{ char a[] = "AW0L", b[] = "AWOL", c[] = "Awol"; char* g[] = { a, b, c }; UniChar at[] = { 0, 45, 120 }; WholeWord o[1]; strcpy(o[0].fText, "took"); o[0].fScore = -11 * 65536;
+	  CHECK(KeepRosettas(g, at, 3, o) == b); at[1] = 46; CHECK(KeepRosettas(g, at, 3, o) == nullptr); at[1] = 45; o[0].fScore = -10 * 65536; CHECK(KeepRosettas(g, at, 3, o) == nullptr);
+	  o[0].fScore = -11 * 65536; at[0] = at[1] = 46; CHECK(KeepRosettas(g, at, 3, o) == nullptr); at[0] = at[1] = 0; CHECK(KeepRosettas(g, at, 1, o) == nullptr); CHECK(KeepRosettas(g + 1, at, 1, o) == b); }
 	// capitals inside a sentence
 	CHECK(EndsSentence("") && EndsSentence("go.") && EndsSentence("go?\")") && EndsSentence("it!'") && !EndsSentence("go,") && !EndsSentence("go") && !EndsSentence("\"a\""));
 	{ const WordLists some({ { "climb", 0 }, { "sun", 0 }, { "Paris", 0 }, { "what", 0 }, { "Mark", 0 }, { "a", 0 } }, { { "mark", 0 }, { "crow", 0 } }, { { "sung", 2 } }); const SmallWords* l = &some.fWords;
@@ -218,11 +219,15 @@ main(int argc, char** argv)
 	  const WholePoint alone[] = { { 0, 0 }, { 5, 9 } }; const long two = 2; CHECK(MeasureHeights(alone, &two, 1).fRest == 0 && heights(10, 6).fFirst == 10 && heights(10, 6).fRest == 6 && heights(10, -1).fRest == 0);
 	  CHECK(FirstHeight("Sun", heights(10, 10)) == 38 && FirstHeight("What", heights(10, 10)) == 64 && FirstHeight("Climb", heights(6, 10)) == 38 && FirstHeight("Then", heights(9, 9)) == 0 && FirstHeight("Sun", { 5, 0 }) == 0);
 	  char at[80]; WholeWord o[2]; o[0].fScore = o[1].fScore = 0; const auto ink = [&](const char* a, const char* b) { strcpy(o[0].fText, a); strcpy(o[1].fText, b); };
-	  const auto now = [&](const char* s, Heights h) { return std::string(SmallInside(l, s, [&](long i) { return o[i].fText; }, 2, h, at)); };
+	  const auto now = [&](const char* s, Heights h) { return std::string(SmallInside(l, s, [&](long i) { return o[i].fText; }, 2, h, at, o)); };
+	  const auto plain = [&](const char* s, Heights h) { return std::string(SmallInside(l, s, [&](long i) { return o[i].fText; }, 2, h, at)); };		// (newton-re's way)
+	  ink("Sun", "sun"); CHECK(plain("Sun", { 0, 0 }) == "Sun" && plain("SUN", { 0, 0 }) == "SUN"); ink("sun", "Sun"); CHECK(plain("Sun", { 0, 0 }) == "sun" && plain("SUN", heights(5, 10)) == "SUN");
 	  ink("sun", "Sun"); CHECK(now("Sun", { 0, 0 }) == "sun" && now("Sun", heights(10, 8)) == "sun" && now("Sun", heights(10, 6)) == "Sun" && now("sun", heights(10, 10)) == "sun");
-	  ink("Sun", "sun"); CHECK(now("Sun", { 0, 0 }) == "Sun" && now("Sun", heights(10, 8)) == "Sun" && now("Sun", heights(10, 10)) == "sun");
+	  ink("Sun", "sun"); CHECK(now("Sun", { 0, 0 }) == "sun"); o[1].fScore = -4 * 65536; CHECK(now("Sun", { 0, 0 }) == "sun"); o[1].fScore = -32767 * 65536; CHECK(now("Sun", { 0, 0 }) == "Sun"); o[1].fScore = -4 * 65536 - 1;
+	  CHECK(now("Sun", { 0, 0 }) == "Sun" && now("Sun", heights(10, 8)) == "Sun" && now("Sun", heights(10, 10)) == "sun");
 	  ink("crow", "Crow."); CHECK(now("Crow.", { 0, 0 }) == "crow.");
 	  ink("paris", "SUN"); CHECK(now("Paris", heights(5, 10)) == "Paris" && now("SUN", heights(5, 10)) == "SUN" && now("Mark", { 0, 0 }) == "Mark" && Listed(l, "paris"));
+	  o[1].fScore = 0; ink("ot", "sun"); CHECK(now("SUN", { 0, 0 }) == "sun" && now("SUN", heights(10, 6)) == "SUN"); ink("Sun", "crow"); CHECK(now("SUN", heights(5, 10)) == "SUN");
 	  ink("a", "A"); CHECK(now("A", { 0, 0 }) == "A");
 	  CHECK(now((std::string("S") + std::string(75, 'u')).c_str(), heights(5, 10)).size() == 76); }
 	puts("ok");

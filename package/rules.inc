@@ -221,7 +221,8 @@ IsDecadeAfterAll(const char* rosettas, const WholeWord* ours, long count)
 
 // What Rosetta leaves as ink, or takes for a number, is a word only if ours is sure of it. Drawings come as ink, too, and a word is found in
 // anything: 36 drawings were read as two letters at most, 400 numbers as a word of two letters or more with a chance of e^3.93 at most.
-enum { kInkLetters = 4, kInkChance = -4 * 65536, kNumberLetters = 2, kNumberChance = 17 * 16384, kInkWordScore = 500,
+enum { kInkLetters = 4, kInkChance = -4 * 65536, kShortInkChance = 7 * 32768,		// ("to", 4.18; the drawings' best words of two letters: -0.06)
+	kNumberLetters = 2, kNumberChance = 17 * 16384, kInkWordScore = 500,
 	kBadNumber = 400, kBadLetters = 3, kBadChance = -4 * 65536 };	// a number Rosetta itself hardly believes, "#00." (464) for "too.": of 757 without a letter, none that was one lost
 static inline bool
 IsWord(const char* s, long least)		// letters and marks alone, and letters enough
@@ -247,8 +248,8 @@ IsWordForDegree(const List* w, char** words, const uint16_t* scores, long count,
 
 // Rosetta's own word, if it is as good as sure of it and the ink reader reads nothing well: an acronym or a name, in no list ("AWOL" became "took").
 // The first of its best that has letters alone (not "AW0L"); null: there is none. Of 2,844 words 7 were mended, none spoiled.
-// `nothing`: the full-size reader is surer, and still right at e^-6 ("supposed")
-enum { kRosettaSure = 15, kReadsNothing = -4 * 65536 };
+// `nothing`: under this the small reader reads nothing well; the full-size one is surer (newton-re's WordChooser.cpp)
+enum { kRosettaSure = 15, kReadsNothing = -10 * 65536 };
 static inline const char*
 KeepRosettas(char** words, const uint16_t* scores, long count, const WholeWord* ours, int32_t nothing = kReadsNothing)
 {
@@ -258,10 +259,10 @@ KeepRosettas(char** words, const uint16_t* scores, long count, const WholeWord* 
 }
 
 static inline bool
-IsWordAfterAll(const WholeWord* ours, long count, uint16_t score)
+IsWordAfterAll(const WholeWord* ours, long count, uint16_t score, int32_t shortInk = INT32_MAX)		// `shortInk`: kShortInkChance, or no short words from ink
 {
 	if (count < 1) return false;
 	const int32_t chance = ours[0].fScore; const char* s = ours[0].fText;
-	if (score >= kInkScore) return chance >= kInkChance && IsWord(s, kInkLetters);
+	if (score >= kInkScore) return chance >= kInkChance && IsWord(s, chance >= shortInk ? 2 : kInkLetters);
 	return (chance >= kNumberChance && IsWord(s, kNumberLetters)) || (score >= kBadNumber && chance >= kBadChance && IsWord(s, kBadLetters));
 }
