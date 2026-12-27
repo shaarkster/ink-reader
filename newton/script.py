@@ -12,12 +12,14 @@ The source file
     CONSTANTS, `func(...) ...`, and
         binary('class, "file")           the file's bytes
         bitmap('class, "file.png")       a black and white picture
+        brief("text")                    text at a byte a character, for ExtractCString
     Files are found beside the source.  // and /* */ comments.  In a string:
     \\" \\\\ \\n \\t and \\uXXXX, four hexadecimal digits.
 In a function
     local, :=, if, while, for, foreach, begin, return, func (closures too),
     try ... onexception, call ... with, messages (:, :?, inherited), paths,
-    [] {} and the operators.  What is not here (loop, repeat, break, exists,
+    [] {} and the operators; brief("text") is the text itself, kept at a byte
+    a character and made a string when it is asked for.  What is not here (loop, repeat, break, exists,
     characters, reals) stops the build with the line's number.
 """
 import os, re, struct, zlib
@@ -327,6 +329,13 @@ class Parser:
         self.fail("not understood")
 
 
+def brief(t):
+    """A call of brief: its text as a C string."""
+    if len(t[2]) != 1 or t[2][0][0] != "const" or not isinstance(t[2][0][1], str) or not re.fullmatch(r"[ -~]+", t[2][0][1]):
+        raise ScriptError("brief takes one string, of plain characters")
+    return Binary(Symbol("data"), t[2][0][1].encode("ascii") + b"\0")
+
+
 class Function:
     """Compiles one function.  Its arguments and locals are numbered from 3;
     those a function inside it uses are kept in its argFrame, found by name."""
@@ -505,6 +514,8 @@ class Function:
         kind = t[0]
         if kind == "const":
             self.push(t[1])
+        elif kind == "call" and t[1].lower() == "brief":
+            self.value(("call", Symbol("ExtractCString"), [("const", brief(t)), ("const", 0)]))
         elif kind == "var":
             c = CONSTANTS_LOWER.get(t[1].lower())
             if c is not None and t[1] not in self.names:
@@ -799,6 +810,8 @@ class Source:
             return {n: self.make(x) for n, x in t[1]}
         if kind == "func":
             return Function(t).frame()
+        if kind == "call" and t[1].lower() == "brief":
+            return brief(t)
         if kind == "call" and t[1].lower() in ("binary", "bitmap") and len(t[2]) == 2:
             cls, name = self.make(t[2][0]), self.make(t[2][1])
             path = os.path.join(self.directory, name)

@@ -17,7 +17,7 @@ Ink Reader helps a Newton read handwriting. The Newton's own reader, Rosetta, re
 | Any other Newton, or another language's ROM | No. The package checks this first and changes nothing |
 | newton-re (a rebuilt version of the Newton software) | No. It has an ink reader of its own built in: do not install this package there |
 
-The package takes about 150 KB, and about 145 KB of memory while it reads.
+The package takes about 150 KB, and usually about 65 KB of memory while it reads.
 
 ## Install it
 

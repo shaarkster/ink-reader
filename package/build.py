@@ -31,7 +31,9 @@ from newton.script import ScriptError, Source
 
 FLAGS = '''-target armebv4-none-eabi -mfloat-abi=soft -ffreestanding -fPIC -fvisibility=hidden -fno-exceptions -fno-rtti
     -fno-unwind-tables -fno-jump-tables -fwrapv -O2 -Wall -Wextra -ffunction-sections -std=c++17'''.split()
-SMALLER = {'join': ['-Oz']}      # 7 KB less; a word is read 1 % slower, by the count of instructions
+# join: 7 KB less, a word read 1 % slower, by the count of instructions; its loops as they are written: comparing with the letters 1/9 less work.
+# SmallReader: little put in line: 0.9 KB less, and no slower on a Newton
+SMALLER = {'join': ['-Oz', '-mllvm', '-disable-lsr'], 'SmallReader': ['-mllvm', '-inline-threshold=5']}
 LAYOUT = '''SECTIONS { . = 0; .text : { *(.text*) *(.rodata*) } .data : { *(.data*) *(.bss*) *(.got*) }
     /DISCARD/ : { *(.ARM*) *(.comment) *(.note*) } }'''
 ENTRIES = ('Install', 'Remove', 'LogWords')      # and UseLetters and Stroke, unless --no-letters; in a trial Seen, which keeps the last words in memory

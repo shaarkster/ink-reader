@@ -34,6 +34,7 @@ long	WholeCurves(const WholePoint* points, const long* counts, long strokes, int
 size_t	SmallRoom(const WholeNetwork* net, long curves);	// bytes of memory a reading needs
 // ==> how many readings, the likeliest first
 long	ReadSmall(const WholeNetwork* net, const SmallWords* words, const int32_t* rows, long curves, void* memory, WholeWord* out, long room);
-// The ink as short even moves, 3 numbers each, for the writer's own letters (package/letters.inc) ==> how many; moves nil: only counted
-long	WholeMoves(const WholePoint* points, const long* counts, long strokes, int32_t* moves, long most);
+// The ink as short even moves, 3 numbers each, for the writer's own letters (package/letters.inc) ==> how many; moves nil: only counted. The points are
+// changed: scaled to the ink's height
+long	WholeMoves(WholePoint* points, const long* counts, long strokes, int32_t* moves, long most);
 #endif

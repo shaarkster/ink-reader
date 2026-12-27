@@ -52,7 +52,7 @@ ijMyLetters := {_proto: @protoTextButton, viewBounds: {left: 28, top: 204, right
 ijWritten := {_proto: ijText, preallocatedContext: 'writtenView, viewBounds: {left: 122, top: 204, right: -4, bottom: 220},
   viewSetupFormScript: func() text := NumberStr(GetRoot().|InkReader:cmrichmond|:LettersWritten()) & " of 62 written"};
 ijAsk := {_proto: @protoTextButton, viewJustify: 38, viewBounds: {left: -22, top: 183, right: -8, bottom: 197}, text: "?",
-  buttonClickScript: func() GetRoot():Notify(3, "Use my letters", "Close guesses, such as son and sun, are drawn in your letters and compared with what you wrote. Write each letter and number twice in My Letters. It needs Read with Rosetta and Ink. This is an experiment.")};
+  buttonClickScript: func() GetRoot():Notify(3, "Use my letters", brief("Close guesses, such as son and sun, are drawn in your letters and compared with what you wrote. Write each letter and number twice in My Letters. It needs Read with Rosetta and Ink. This is an experiment."))};
 // My Letters: as few pages as will do, then boxes as large as will do
 ijPage := {_proto: @protoFloatNGo, viewJustify: 0, viewBounds: {left: 0, top: 0, right: 0, bottom: 0}, ReorientToScreen: func() :Close(),
   stepAllocateContext: [|Array|: 'grid, ijGrid, 'countView, ijDone], grid: nil, countView: nil,
@@ -93,7 +93,7 @@ ijPage := {_proto: @protoFloatNGo, viewJustify: 0, viewBounds: {left: 0, top: 0,
             else if old then begin old.ink := inks[which]; EntryChangeXmit(old, nil); end
             else soup:AddXmit({which: which, ink: inks[which]}, nil);
           end
-        onexception |evt.ex| do GetRoot():Notify(3, "My Letters", "The last letter could not be saved. There may not be enough room.");
+        onexception |evt.ex| do GetRoot():Notify(3, "My Letters", brief("The last letter could not be saved. There may not be enough room."));
       end,
   Said: func()
     begin
@@ -113,12 +113,12 @@ ijPage := {_proto: @protoFloatNGo, viewJustify: 0, viewBounds: {left: 0, top: 0,
       end,
   stepChildren: [|Array|:
     {_proto: ijText, viewBounds: {left: 8, top: 4, right: -8, bottom: 18}, viewFont: @fontSystem10Bold, text: "My Letters"},
-    {_proto: ijText, viewBounds: {left: 8, top: 18, right: -8, bottom: 44}, text: "Write each one twice, the way you usually do. Each is saved as you write it."},
+    {_proto: ijText, viewBounds: {left: 8, top: 18, right: -8, bottom: 44}, brief: brief("Write each one twice, the way you usually do. Each is saved as you write it.")},
     ijGrid, ijDone,
     {_proto: @protoTextButton, viewJustify: 134, viewBounds: {left: 8, top: -20, right: 62, bottom: -6}, text: "Previous", buttonClickScript: func() :Turn(-1)},
     {_proto: @protoTextButton, viewJustify: 134, viewBounds: {left: 70, top: -20, right: 104, bottom: -6}, text: "Next", buttonClickScript: func() :Turn(1)},
     {_proto: @protoTextButton, viewJustify: 134, viewBounds: {left: 112, top: -20, right: 170, bottom: -6}, text: "Forget...",
-     buttonClickScript: func() :Confirm("My Letters", "Forget all the letters and numbers you wrote? It cannot be undone.", grid, 'Forgotten)}]};
+     buttonClickScript: func() :Confirm("My Letters", brief("Forget all the letters and numbers you wrote? It cannot be undone."), grid, 'Forgotten)}]};
 ijDone := {_proto: ijText, preallocatedContext: 'countView, viewJustify: 176, viewBounds: {left: 8, top: -38, right: -8, bottom: -22}, viewSetupFormScript: func() text := :Said()};
 // The boxes. A stroke belongs to the box it begins in; a box with any has a small X in its corner, and a tap on that empties it
 ijGrid := {preallocatedContext: 'grid, viewClass: 74, viewFlags: 1537, viewFormat: 1, viewJustify: 240, viewBounds: {left: 2, top: 44, right: -2, bottom: -40}, shapes: nil,

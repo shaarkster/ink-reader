@@ -194,7 +194,7 @@ main(int argc, char** argv)
 	    const auto far = [](long i) { return WholePoint{ i % 2 ? 200 : 0, 50 }; }; uint8_t full[kLetterRoom] = { 0, 0 }; CHECK(AddStroke(full, kLetterPoints, far) == 3 + 2 * kLetterPoints);
 	    CHECK(AddStroke(full, 1, far) == 0); uint8_t over[kLetterRoom] = { 0, 0 }; CHECK(AddStroke(over, kLetterPoints + 1, far) == 0); }
 	  std::vector<WholePoint> ink = ring; for (const WholePoint& p : line) ink.push_back({ p.fX * 3 + 5000, p.fY }); 		// "ol"
-	  const long n = WholeMoves(ink.data(), whole, 2, nullptr, 400); CHECK(n > 0); std::vector<int32_t> moves((size_t) n * 3), room(ComparingRoom(n, 400) / 4 + 1); WholeMoves(ink.data(), whole, 2, moves.data(), n);
+	  const long n = WholeMoves(std::vector<WholePoint>(ink).data(), whole, 2, nullptr, 400); CHECK(n > 0); std::vector<int32_t> moves((size_t) n * 3), room(ComparingRoom(n, 400) / 4 + 1); WholeMoves(ink.data(), whole, 2, moves.data(), n);
 	  Comparing c; BeginComparing(&c, &l, moves.data(), n, 400, room.data());
 	  const int32_t right = FarFrom(&c, "ol", kTooFar), wrong = FarFrom(&c, "lo", kTooFar); CHECK(right >= 0 && right < 250 && wrong > 2 * right && wrong < kTooFar);
 	  CHECK(FarFrom(&c, "ol", right) == right && FarFrom(&c, "lo", right) > right && FarFrom(&c, "ol", 0) > 0);

@@ -82,8 +82,6 @@ static inline Whole		Short2(const uint8_t* p)		{ return Load((const uint16_t*) p
 static inline Whole		Short2(const uint8_t* p)		{ return p[0] << 8 | p[1]; }
 #endif
 
-static inline Whole		Load(const Whole* p)			{ return *p; }
-
 // a table's curve at x >= 0, straight between its points (under 0, which only a damaged network's sums that ran over can be: as far out)
 template<class T> static inline Whole
 Curve(const T* table, Whole x)
@@ -321,7 +319,10 @@ LetterRow(const WholeNetwork* net, const uint8_t* last, const int16_t* hidden, W
 	Whole sum = 0;
 	for (long g = 0; g < letters; g++)
 		if (most - row[g] < 12 * kOne)
-			sum += Curve(kExp, most - row[g]);
+		{
+			const Whole x = most - row[g];
+			sum += (uint32_t) x < 4096 ? kOne + (((Load(kExp + 1) - kOne) * x) >> 12) : Curve(kExp, x);		// (under 0: Curve's matter)
+		}
 	most += Log(sum);
 	for (long g = 0; g < letters; g++)
 	{
@@ -353,7 +354,7 @@ Root(uint64_t x)
 
 // (for letters.inc, which compares along the points; the linker leaves it out of a package without)
 long
-WholeMoves(const WholePoint* points, const long* counts, long strokes, Whole* moves, long most)
+WholeMoves(WholePoint* points, const long* counts, long strokes, Whole* moves, long most)
 {
 	long total = 0;
 	for (long s = 0; s < strokes; s++)
@@ -382,8 +383,10 @@ WholeMoves(const WholePoint* points, const long* counts, long strokes, Whole* mo
 		Whole q = (Whole) (Wide(size << 16, inverse) >> 32);
 		if ((size << 16) - q * height >= height) q++;
 		return d < 0 ? -q : q; };
-	#define X(i)	over(p[i].fX - x0)
-	#define Y(i)	over(p[i].fY - top)
+	for (long i = 0; i < total; i++)		// (once: each is asked for four times)
+		points[i] = { over(points[i].fX - x0), over(points[i].fY - top) };
+	#define X(i)	p[i].fX
+	#define Y(i)	p[i].fY
 	long n = 0;
 	Whole lastX = 0, lastY = 0;
 	const WholePoint* p = points;

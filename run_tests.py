@@ -71,7 +71,7 @@ def main():
 
         def processor(name, here, *options):
             made = os.path.join(tmp, name)
-            step('the small reader compiled for ' + name, *clang, *build.FLAGS, *options, '-c', 'small/SmallReader.cpp', '-o', made + '.o')
+            step('the small reader compiled for ' + name, *clang, *build.FLAGS, *build.SMALLER['SmallReader'], *options, '-c', 'small/SmallReader.cpp', '-o', made + '.o')
             step('its test compiled for ' + name, *clang, *build.FLAGS, *build.SMALLER['join'], *options, '-c', 'small/test_arm.cpp', '-o', made + '-test.o')
             step('its test linked for ' + name, *linker, '-T', os.path.join(tmp, 'arm.ld'), made + '-test.o', made + '.o', '-o', made + '.elf')
             there = step('the small reader in qemu, for ' + name, *shlex.split(a.qemu), '-M', 'versatilepb', '-cpu', 'arm926', '-display', 'none',

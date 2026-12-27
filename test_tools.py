@@ -42,6 +42,16 @@ class Script(unittest.TestCase):
             with self.subTest(text[:40]), self.assertRaisesRegex(ScriptError, why):
                 Source(text).value('a')
 
+    def test_brief(self):
+        long = Source('a := {t: brief("It is so.")}; f := func() brief("It is so.");')
+        kept, f = long.value('a')[S('t')], long.value('f')
+        self.assertEqual((kept.cls, kept.data), (S('data'), b'It is so.\0'))
+        self.assertEqual(f[S('literals')][0].data, kept.data)
+        self.assertEqual(code('func() brief("a")'), code("func() ExtractCString('x, 0)"))
+        for text in ('brief(1)', 'brief("a", "b")', 'brief("\\u2026")', 'brief("")'):
+            with self.subTest(text), self.assertRaisesRegex(ScriptError, 'brief takes'):
+                Source('a := %s;' % text).value('a')
+
     def test_round(self):
         o = {S('a'): [1, -1, None, True, Magic(3)], S('b'): 'text', S('e'): Binary(S('bits'), b'12345'), S('f'): Array(S('odd'), [S('A')])}
         head, back = unpack(pack(o, 'T:x', 'c', 'i', 2, 7))
