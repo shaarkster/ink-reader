@@ -151,9 +151,9 @@ Decades such as 1980s gained most. Short ones such as '05 are still often misrea
 
 | Device | What was tried | How it worked out |
 |---|---|---|
-| **Linux laptop** | Development, training and most tests | Works well. A word takes about 10 milliseconds. |
-| **reMarkable Paper Pro Move** | Everyday writing, full test passages | Works well. A word takes about 66 milliseconds. |
-| **Boox Note Mini C** | Everyday writing, passages, drawings, learning, words left as ink | Works well. A word usually takes about 31 milliseconds. |
+| **Linux laptop** | Development, training and most tests | Works well. A word takes about 4 milliseconds. |
+| **reMarkable Paper Pro Move** | Everyday writing, full test passages | Works well. A word took about 66 milliseconds, before the reader was made twice as fast. |
+| **Boox Note Mini C** | Everyday writing, passages, drawings, learning, words left as ink | Works well. A word usually took about 31 milliseconds, before the reader was made twice as fast. |
 | **Einstein on the laptop** | Rosetta + Ink as a package, with Apple's original software | Works. 210 of 226 words, against 160 for Rosetta alone. |
 | **Einstein on the Boox** | The same package, with a real pen | Works, after a problem with palm rejection was fixed. The ink appears a little late. |
 | **LilyGO T-Deck Pro** | The Newton software runs on it | The ink reader has not been tried there yet. |

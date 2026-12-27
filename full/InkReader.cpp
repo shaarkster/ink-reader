@@ -130,7 +130,51 @@ AddTimes(float* __restrict to, const float* __restrict from, float a, long n)
 }
 
 
-static inline float	Sigmoid(float x)	{ return 1 / (1 + expf(-x)); }
+// The same for `rows` numbers, each with its row of `from`: four at a time, so that `to` is fetched and put back once for them.
+// (One after the other, as AddTimes does: the sums are the same to the last bit)
+static inline void
+AddRows(float* __restrict to, const float* __restrict from, const float* __restrict a, long rows, long n)
+{
+	long k = 0;
+	for (; k + 4 <= rows; k += 4, from += 4 * n)
+	{
+		const float a0 = a[k], a1 = a[k + 1], a2 = a[k + 2], a3 = a[k + 3];
+		for (long i = 0; i < n; i++)
+		{
+			float sum = to[i];
+			sum += a0 * from[i];
+			sum += a1 * from[n + i];
+			sum += a2 * from[2 * n + i];
+			sum += a3 * from[3 * n + i];
+			to[i] = sum;
+		}
+	}
+	for (; k < rows; k++, from += n)
+		AddTimes(to, from, a[k], n);
+}
+
+
+// e^x to a last place or two, in steps the compiler does for four or eight numbers at a time: expf and tanhf one by one took half the
+// network's time.  Under e^-87 and over e^88 it stays there
+static inline float
+Exp(float x)
+{
+	x = x < -87 ? -87 : x > 88 ? 88 : x;
+	const float shifted = x * 1.44269504f + 12582912.f;		// (the nearest whole number is in its last bits)
+	const float whole = shifted - 12582912.f;
+	const float r = x - whole * 0.693359375f + whole * 2.12194440e-4f;
+	const float e = 1 + r * (1 + r * (.5f + r * (.166666667f + r * (.0416666667f + r * (.00833333333f + r * .00138888889f)))));
+	uint32_t bits, up;
+	memcpy(&bits, &e, sizeof(bits));
+	memcpy(&up, &shifted, sizeof(up));
+	bits += up << 23;
+	float all;
+	memcpy(&all, &bits, sizeof(all));
+	return all;
+}
+
+static inline float	Sigmoid(float x)	{ return 1 / (1 + Exp(-x)); }
+static inline float	Tanh(float x)		{ return 1 - 2 / (1 + Exp(2 * x)); }
 
 
 // One layer one way over the frames; `out` is every second half-row
@@ -141,22 +185,21 @@ RunLayer(const float* weights, const float* in, long inputs, long hidden, long f
 	const float* byInput = weights;
 	const float* byHidden = byInput + inputs * 4 * hidden;
 	const float* bias = byHidden + hidden * 4 * hidden;
-	float* gates = work;
-	float* cell = work + 4 * hidden;
-	float* state = work + 5 * hidden;
+	float* __restrict gates = work;
+	float* __restrict cell = work + 4 * hidden;
+	float* __restrict state = work + 5 * hidden;
 	memset(cell, 0, (size_t) (2 * hidden) * sizeof(float));
 	for (long t = 0; t < frames; t++)
 	{
 		const long at = backwards ? frames - 1 - t : t;
 		memcpy(gates, bias, (size_t) (4 * hidden) * sizeof(float));
-		for (long i = 0; i < inputs; i++)
-			AddTimes(gates, byInput + i * 4 * hidden, in[at * inputs + i], 4 * hidden);
-		for (long i = 0; i < hidden; i++)
-			AddTimes(gates, byHidden + i * 4 * hidden, state[i], 4 * hidden);
+		AddRows(gates, byInput, in + at * inputs, inputs, 4 * hidden);
+		AddRows(gates, byHidden, state, hidden, 4 * hidden);
 		for (long i = 0; i < hidden; i++)
 		{
-			cell[i] = Sigmoid(gates[hidden + i]) * cell[i] + Sigmoid(gates[i]) * tanhf(gates[2 * hidden + i]);
-			state[i] = Sigmoid(gates[3 * hidden + i]) * tanhf(cell[i]);
+			const float now = Sigmoid(gates[hidden + i]) * cell[i] + Sigmoid(gates[i]) * Tanh(gates[2 * hidden + i]);
+			cell[i] = now;
+			state[i] = Sigmoid(gates[3 * hidden + i]) * Tanh(now);
 		}
 		memcpy(out + at * stride, state, (size_t) hidden * sizeof(float));
 	}
@@ -303,8 +346,7 @@ LetterRow(const InkReaderModel* model, const float* hidden, float* row)
 	const long h = model->fHidden, letters = model->fLetters + 1;
 	const float* weights = model->fWeights + model->fLast;
 	memcpy(row, weights + 2 * h * letters, (size_t) letters * sizeof(float));
-	for (long i = 0; i < 2 * h; i++)
-		AddTimes(row, weights + i * letters, hidden[i], letters);
+	AddRows(row, weights, hidden, 2 * h, letters);
 	float most = row[0];
 	for (long i = 1; i < letters; i++)
 		most = std::max(most, row[i]);
@@ -759,6 +801,12 @@ LoadInkReaderWords(const char* path)
 		FreeInkReaderWords(words);
 		return nullptr;
 	}
+	// (its room was doubled whenever it was full)
+	if (WordNode* fitted = (WordNode*) realloc(words->fNodes, (size_t) words->fCount * sizeof(WordNode)))
+	{
+		words->fNodes = fitted;
+		words->fRoom = words->fCount;
+	}
 	return words;
 }
 
@@ -779,18 +827,28 @@ FreeInkReaderWords(InkReaderWords* words)
 enum { kInWord, kMarks, kFree };	// in a listed word; after it, in its end marks; in what is no listed word
 									// (kFree's node: 1 once it has a letter, 0 while only figures and marks)
 
-struct Beginning
+struct Beginning				// one of the beam
 {
-	char	fText[kInkReaderMaxLength];
-	int		fLength;
-	int		fLast;				// the last letter's column; 0 for none
-	int		fKind;
-	long	fNode;				// kInWord: where in the tree.  kMarks: how many marks
-	double	fBlank, fLetter;	// its chance ending in no letter, and in its last
-	double	fBoth;
+	char		fText[kInkReaderMaxLength];
+	int			fLength;
+	int			fLast;				// the last letter's column; 0 for none
+	int			fKind;
+	int32_t		fNode;				// kInWord: where in the tree.  kMarks: how many marks
+	uint32_t	fHash;				// of its text
+	double		fBlank, fLetter;	// its chance ending in no letter, and in its last
 };
 
-const long	kHashSize	= 16384;
+struct Next						// what may be one of the next: one of the beam, as it is or with a letter more
+{
+	double		fBlank, fLetter, fBoth;
+	uint32_t	fHash;				// of its text
+	int32_t		fNode;
+	int16_t		fMore;				// the one before it of the same place in the table; -1 for none
+	uint8_t		fFrom, fColumn, fKind;		// column 0: as it is
+};
+static_assert(kBeam <= 256, "fFrom");
+
+const long	kHashSize	= 2048;
 const long	kMostNew	= 8000;
 
 
@@ -827,43 +885,48 @@ AddChances(double a, double b)
 
 struct Search
 {
-	Beginning	fNew[kMostNew];
+	const char*	fAlphabet;
+	Beginning	fBeams[2][kBeam];
+	Beginning*	fBeam;
+	Next		fNew[kMostNew];
 	int			fCount;
 	int16_t		fHash[kHashSize];
 
-	// The beginning `from` with a letter more (`letter` 0: as it is)
-	Beginning*	Find(const Beginning& from, char letter, int kind, long node)
+	uint32_t	Hash(const Beginning& from, int column) const	{ return column != 0 ? from.fHash * 33 + (unsigned char) fAlphabet[column - 1] : from.fHash; }
+
+	bool	SameText(const Next& n, const Beginning& from, int column) const
 	{
-		uint32_t hash = (uint32_t) (kind * 31 + node) * 2654435761u;
-		for (int i = 0; i < from.fLength; i++)
-			hash = hash * 33 + (unsigned char) from.fText[i];
-		if (letter != 0)
-			hash = hash * 33 + (unsigned char) letter;
-		const int length = from.fLength + (letter != 0);
-		for (uint32_t slot = (hash ^ hash >> 15) % kHashSize;; slot = (slot + 1) % kHashSize)
+		const Beginning& other = fBeam[n.fFrom];
+		if (&other == &from)
+			return n.fColumn == column;			// (each letter has one column)
+		const int length = from.fLength + (column != 0);
+		if (other.fLength + (n.fColumn != 0) != length)
+			return false;
+		const int both = std::min(from.fLength, other.fLength);
+		if (memcmp(other.fText, from.fText, (size_t) both) != 0)
+			return false;
+		// (the last letter, where one has it in its text and the other as its column)
+		return both == length || (n.fColumn != 0 ? fAlphabet[n.fColumn - 1] : other.fText[both]) == (column != 0 ? fAlphabet[column - 1] : from.fText[both]);
+	}
+
+	// The beginning `from` of the beam with a letter more (`column` 0: as it is)
+	Next*	Find(int from, int column, int kind, long node)
+	{
+		const Beginning& b = fBeam[from];
+		const uint32_t text = Hash(b, column), hash = (text ^ (uint32_t) (kind * 31 + node)) * 2654435761u;
+		int16_t* const last = &fHash[(hash ^ hash >> 15) % kHashSize];
+		for (int i = *last; i >= 0; i = fNew[i].fMore)
 		{
-			if (fHash[slot] < 0)
-			{
-				if (fCount == kMostNew || length >= kInkReaderMaxLength)
-					return nullptr;
-				fHash[slot] = (int16_t) fCount;
-				Beginning& b = fNew[fCount++];
-				memcpy(b.fText, from.fText, (size_t) from.fLength);
-				if (letter != 0)
-					b.fText[length - 1] = letter;
-				b.fText[length] = 0;
-				b.fLength = length;
-				b.fKind = kind;
-				b.fNode = node;
-				b.fLast = from.fLast;
-				b.fBlank = b.fLetter = kNever;
-				return &b;
-			}
-			Beginning& b = fNew[fHash[slot]];
-			if (b.fLength == length && b.fKind == kind && b.fNode == node && memcmp(b.fText, from.fText, (size_t) from.fLength) == 0
-			 && (letter == 0 || b.fText[length - 1] == letter))
-				return &b;
+			Next& n = fNew[i];
+			if (n.fHash == text && n.fKind == kind && n.fNode == node && SameText(n, b, column))
+				return &n;
 		}
+		if (fCount == kMostNew || b.fLength + (column != 0) >= kInkReaderMaxLength)
+			return nullptr;
+		Next& n = fNew[fCount];
+		n = { kNever, kNever, 0, text, (int32_t) node, *last, (uint8_t) from, (uint8_t) column, (uint8_t) kind };
+		*last = (int16_t) fCount++;
+		return &n;
 	}
 };
 
@@ -907,13 +970,16 @@ ReadInkChances(const InkReaderModel* model, const InkReaderWords* words, const f
 	}
 
 	Search* search = (Search*) malloc(sizeof(Search));
-	Beginning* beam = (Beginning*) calloc((size_t) kBeam, sizeof(Beginning));
 	long found = 0;
-	if (search != nullptr && beam != nullptr)
+	if (search != nullptr)
 	{
 		const WordNode* nodes = words->fNodes;
+		search->fAlphabet = model->fAlphabet;
+		Beginning* beam = search->fBeam = search->fBeams[0];
+		memset(beam, 0, sizeof(Beginning));
 		beam[0].fLetter = kNever;
 		long held = 1;
+		int32_t children[128] = {};					// of the node in hand, by their letters
 		for (long t = 0; t < frames; t++)
 		{
 			const float* row = chances + t * columns;
@@ -923,11 +989,11 @@ ReadInkChances(const InkReaderModel* model, const InkReaderWords* words, const f
 					live[lives++] = i;
 			search->fCount = 0;
 			memset(search->fHash, 0xff, sizeof(search->fHash));
-			for (long k = 0; k < held; k++)
+			for (int k = 0; k < held; k++)
 			{
 				const Beginning& b = beam[k];
 				const double both = AddChances(b.fBlank, b.fLetter);
-				Beginning* same = search->Find(b, 0, b.fKind, b.fNode);
+				Next* same = search->Find(k, 0, b.fKind, b.fNode);
 				if (same != nullptr)
 				{
 					same->fBlank = AddChances(same->fBlank, both + row[0]);
@@ -935,24 +1001,26 @@ ReadInkChances(const InkReaderModel* model, const InkReaderWords* words, const f
 						// the same letter again with nothing between: still the one
 						same->fLetter = AddChances(same->fLetter, b.fLetter + row[b.fLast]);
 				}
-				const bool atStart = b.fKind == kInWord && b.fNode == 0;
-				const bool ends = b.fKind == kInWord && nodes[b.fNode].fEnds;
+				const bool inWord = b.fKind == kInWord, atStart = inWord && b.fNode == 0;
+				const bool ends = inWord && nodes[b.fNode].fEnds;
+				if (inWord && lives > 0)
+					for (long c = nodes[b.fNode].fChild; c != 0; c = nodes[c].fNext)
+						children[(unsigned char) nodes[c].fLetter] = (int32_t) c;
 				for (int j = 0; j < lives; j++)
 				{
 					const char letter = model->fAlphabet[live[j] - 1];
+					// (a letter twice needs nothing between the two)
+					const double chance = (live[j] == b.fLast ? b.fBlank : both) + row[live[j]];
 					auto add = [&](int kind, long node, double more)
 					{
-						Beginning* next = search->Find(b, letter, kind, node);
-						if (next == nullptr)
-							return;
-						next->fLast = live[j];
-						// (a letter twice needs nothing between the two)
-						next->fLetter = AddChances(next->fLetter, (live[j] == b.fLast ? b.fBlank : both) + row[live[j]] + more);
+						Next* next = search->Find(k, live[j], kind, node);
+						if (next != nullptr)
+							next->fLetter = AddChances(next->fLetter, chance + more);
 					};
-					if (b.fKind == kInWord)
+					if (inWord)
 					{
 						const char small = letter >= 'A' && letter <= 'Z' ? (char) (letter + 'a' - 'A') : letter;
-						const long child = small == letter || atStart ? Child(words, b.fNode, small) : 0;
+						const long child = small == letter || atStart ? children[(unsigned char) small] : 0;
 						if (child != 0)
 							add(kInWord, child, 0);
 					}
@@ -966,6 +1034,9 @@ ReadInkChances(const InkReaderModel* model, const InkReaderWords* words, const f
 						add(kFree, hasLetter, decade != 0 ? decade : -(hasLetter ? kUnlistedCost : kSymbolCost));
 					}
 				}
+				if (inWord && lives > 0)
+					for (long c = nodes[b.fNode].fChild; c != 0; c = nodes[c].fNext)
+						children[(unsigned char) nodes[c].fLetter] = 0;
 			}
 			int order[kMostNew];
 			for (int i = 0; i < search->fCount; i++)
@@ -979,8 +1050,25 @@ ReadInkChances(const InkReaderModel* model, const InkReaderWords* words, const f
 					const double x = search->fNew[a].fBoth, y = search->fNew[b].fBoth;
 					return x != y ? x > y : a < b;
 				});
+			Beginning* const after = search->fBeams[beam == search->fBeams[0]];
 			for (long i = 0; i < held; i++)
-				beam[i] = search->fNew[order[i]];
+			{
+				const Next& n = search->fNew[order[i]];
+				const Beginning& from = beam[n.fFrom];
+				Beginning& b = after[i];
+				memcpy(b.fText, from.fText, (size_t) from.fLength);
+				b.fLength = from.fLength;
+				if (n.fColumn != 0)
+					b.fText[b.fLength++] = model->fAlphabet[n.fColumn - 1];
+				b.fText[b.fLength] = 0;
+				b.fLast = n.fColumn != 0 ? n.fColumn : from.fLast;
+				b.fKind = n.fKind;
+				b.fNode = n.fNode;
+				b.fHash = n.fHash;
+				b.fBlank = n.fBlank;
+				b.fLetter = n.fLetter;
+			}
+			beam = search->fBeam = after;
 		}
 
 		// what is a whole word, the same spelling come by two ways added up
@@ -1005,7 +1093,6 @@ ReadInkChances(const InkReaderModel* model, const InkReaderWords* words, const f
 		}
 	}
 	free(search);
-	free(beam);
 	return found;
 }
 
