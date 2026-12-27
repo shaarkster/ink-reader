@@ -48,6 +48,7 @@ struct InkReaderModel
 	size_t	fLast;				// and where the last layer's start, the ones that learn
 	float*	fGiven;				// the last layer as it came; nil until something is learnt
 	long	fLearnt;			// words
+	uint64_t fSum;				// of the network as it came, its letters and all its weights
 };
 
 
@@ -59,6 +60,49 @@ uint32_t
 InkInside::Long(const uint8_t* p)
 {
 	return (uint32_t) p[0] << 24 | (uint32_t) p[1] << 16 | (uint32_t) p[2] << 8 | p[3];
+}
+
+
+static uint64_t
+ModelSum(const InkReaderModel* model)
+{
+	uint64_t sum = Sum((const uint8_t*) model->fAlphabet, (size_t) model->fLetters);
+	for (size_t i = 0; i < model->fCount; i++)
+	{
+		uint8_t four[4];
+		uint32_t bits;
+		memcpy(&bits, &model->fWeights[i], sizeof(bits));
+		PutLong(four, bits);
+		sum = Sum(four, 4, sum);
+	}
+	return sum;
+}
+
+
+const long	kPanel	= 32;		// gates that are summed together
+
+// The layers' weights put in the order AddPanels takes them: a panel of gates after another, each a row for each input
+static bool
+InPanels(InkReaderModel* model)
+{
+	const long h = model->fHidden, wide = 4 * h;
+	float* const fresh = (float*) malloc((size_t) (wide * std::max(2 * h, kInputs)) * sizeof(float));
+	if (fresh == nullptr)
+		return false;
+	float* weights = model->fWeights;
+	for (long way = 0; way < 2 * model->fLayers; way++, weights += wide)		// (the bias stays)
+		for (const long rows : { way < 2 ? kInputs : 2 * h, h })
+		{
+			float* to = fresh;
+			for (long g = 0; g < wide; g += kPanel)
+				for (long k = 0; k < rows; k++)
+					for (long i = g; i < std::min(g + kPanel, wide); i++)
+						*to++ = weights[k * wide + i];
+			memcpy(weights, fresh, (size_t) (rows * wide) * sizeof(float));
+			weights += rows * wide;
+		}
+	free(fresh);
+	return true;
 }
 
 
@@ -100,6 +144,12 @@ LoadInkReaderModel(const char* path)
 	}
 	fclose(f);
 	if (!ok)
+	{
+		FreeInkReaderModel(model);
+		return nullptr;
+	}
+	model->fSum = ModelSum(model);
+	if (!InPanels(model))
 	{
 		FreeInkReaderModel(model);
 		return nullptr;
@@ -154,6 +204,24 @@ AddRows(float* __restrict to, const float* __restrict from, const float* __restr
 }
 
 
+// to[0..n) += the `rows` numbers of `a`, each times its row of weights, which are InPanels': a panel's sums stay in registers all the way down
+static inline void
+AddPanels(float* __restrict to, const float* __restrict from, const float* __restrict a, long rows, long n)
+{
+	for (; n >= kPanel; n -= kPanel, to += kPanel)
+	{
+		float sums[kPanel];
+		memcpy(sums, to, sizeof(sums));
+		for (long k = 0; k < rows; k++, from += kPanel)
+			for (long i = 0; i < kPanel; i++)
+				sums[i] += a[k] * from[i];
+		memcpy(to, sums, sizeof(sums));
+	}
+	for (long k = 0; k < rows; k++, from += n)
+		AddTimes(to, from, a[k], n);
+}
+
+
 // e^x to a last place or two, in steps the compiler does for four or eight numbers at a time: expf and tanhf one by one took half the
 // network's time.  Under e^-87 and over e^88 it stays there
 static inline float
@@ -193,8 +261,8 @@ RunLayer(const float* weights, const float* in, long inputs, long hidden, long f
 	{
 		const long at = backwards ? frames - 1 - t : t;
 		memcpy(gates, bias, (size_t) (4 * hidden) * sizeof(float));
-		AddRows(gates, byInput, in + at * inputs, inputs, 4 * hidden);
-		AddRows(gates, byHidden, state, hidden, 4 * hidden);
+		AddPanels(gates, byInput, in + at * inputs, inputs, 4 * hidden);
+		AddPanels(gates, byHidden, state, hidden, 4 * hidden);
 		for (long i = 0; i < hidden; i++)
 		{
 			const float now = Sigmoid(gates[hidden + i]) * cell[i] + Sigmoid(gates[i]) * Tanh(gates[2 * hidden + i]);
@@ -602,23 +670,6 @@ InkInside::SaveInkFile(const char* path, const uint8_t* bytes, size_t size)
 }
 
 
-// The network as it came, its letters and all its weights
-static uint64_t
-ModelSum(const InkReaderModel* model)
-{
-	uint64_t sum = Sum((const uint8_t*) model->fAlphabet, (size_t) model->fLetters);
-	for (size_t i = 0; i < model->fCount; i++)
-	{
-		uint8_t four[4];
-		uint32_t bits;
-		memcpy(&bits, i >= model->fLast && model->fGiven != nullptr ? &model->fGiven[i - model->fLast] : &model->fWeights[i], sizeof(bits));
-		PutLong(four, bits);
-		sum = Sum(four, 4, sum);
-	}
-	return sum;
-}
-
-
 bool
 SaveInkWords(const InkReaderModel* model, const char* path)
 {
@@ -628,7 +679,7 @@ SaveInkWords(const InkReaderModel* model, const char* path)
 		return false;
 	memcpy(bytes, "NINL", 4);
 	PutLong(bytes + 4, 1);
-	PutSum(bytes + 8, ModelSum(model));
+	PutSum(bytes + 8, model->fSum);
 	PutLong(bytes + 16, 0);
 	PutLong(bytes + 20, (uint32_t) model->fLearnt);
 	PutLong(bytes + 24, (uint32_t) count);
@@ -659,7 +710,7 @@ LoadInkWords(InkReaderModel* model, const char* path)
 	fclose(f);
 	if (ok)
 	{
-		PutSum(sums, ModelSum(model));
+		PutSum(sums, model->fSum);
 		PutSum(sums + 8, Sum(bytes, size - 8));
 		ok = memcmp(bytes, "NINL", 4) == 0 && Long(bytes + 4) == 1 && memcmp(bytes + 8, sums, 8) == 0
 		  && Long(bytes + 16) == 0 && Long(bytes + 20) <= 0x7fffffff && Long(bytes + 24) == count && memcmp(bytes + size - 8, sums + 8, 8) == 0;
@@ -693,22 +744,40 @@ LoadInkWords(InkReaderModel* model, const char* path)
 
 struct WordNode
 {
-	int32_t	fChild;		// its first letter after this; 0 for none
-	int32_t	fNext;		// the next letter in this one's place; 0 for none
-	char	fLetter;
-	bool	fEnds;		// a word ends here
-	float	fBonus;
+	uint32_t	fChild : 23;	// its first letter after this, the others follow it; 0 for none
+	uint32_t	fLetter : 7;
+	uint32_t	fMore : 1;		// another letter in this one's place follows
+	uint32_t	fEnds : 1;		// a word ends here
+	float		fBonus;
 };
+const long	kMostNodes	= 1 << 23;
+
+static inline long	After(const WordNode* nodes, long c)	{ return nodes[c].fMore ? c + 1 : 0; }		// in its place; 0: none
 
 struct InkReaderWords
 {
 	WordNode*	fNodes;		// the first is the root
+};
+
+// The tree while it grows
+struct NewNode
+{
+	int32_t	fChild;		// 0 for none
+	int32_t	fNext;		// the next letter in this one's place; 0 for none
+	char	fLetter;
+	bool	fEnds;
+	float	fBonus;
+};
+
+struct NewWords
+{
+	NewNode*	fNodes;
 	long		fCount, fRoom;
 };
 
 
 static long
-Child(const InkReaderWords* words, long node, char letter)
+Child(const NewWords* words, long node, char letter)
 {
 	for (long c = words->fNodes[node].fChild; c != 0; c = words->fNodes[c].fNext)
 		if (words->fNodes[c].fLetter == letter)
@@ -718,7 +787,7 @@ Child(const InkReaderWords* words, long node, char letter)
 
 
 static bool
-AddWord(InkReaderWords* words, const char* word, float bonus)
+AddWord(NewWords* words, const char* word, float bonus)
 {
 	long node = 0;
 	for (; *word != 0; word++)
@@ -729,14 +798,14 @@ AddWord(InkReaderWords* words, const char* word, float bonus)
 			if (words->fCount == words->fRoom)
 			{
 				long room = words->fRoom * 2;
-				WordNode* more = (WordNode*) realloc(words->fNodes, (size_t) room * sizeof(WordNode));
+				NewNode* more = room <= kMostNodes ? (NewNode*) realloc(words->fNodes, (size_t) room * sizeof(NewNode)) : nullptr;
 				if (more == nullptr)
 					return false;
 				words->fNodes = more;
 				words->fRoom = room;
 			}
 			child = words->fCount++;
-			WordNode fresh = { 0, words->fNodes[node].fChild, *word, false, 0 };
+			NewNode fresh = { 0, words->fNodes[node].fChild, *word, false, 0 };
 			words->fNodes[child] = fresh;
 			words->fNodes[node].fChild = (int32_t) child;
 		}
@@ -748,20 +817,44 @@ AddWord(InkReaderWords* words, const char* word, float bonus)
 }
 
 
+// The letters that may follow a letter side by side, in the order they were in
+static InkReaderWords*
+Fitted(const NewWords* from)
+{
+	InkReaderWords* words = (InkReaderWords*) malloc(sizeof(InkReaderWords));
+	WordNode* nodes = (WordNode*) malloc((size_t) from->fCount * sizeof(WordNode));
+	if (words == nullptr || nodes == nullptr)
+	{
+		free(words);
+		free(nodes);
+		return nullptr;
+	}
+	words->fNodes = nodes;
+	nodes[0] = { (uint32_t) from->fNodes[0].fChild, 0, 0, 0, 0 };
+	long count = 1;
+	for (long i = 0; i < count; i++)
+	{
+		long c = (long) nodes[i].fChild;		// (still where it was in `from`)
+		if (c != 0)
+			nodes[i].fChild = (uint32_t) count;
+		for (; c != 0; c = from->fNodes[c].fNext)
+		{
+			const NewNode& n = from->fNodes[c];
+			nodes[count++] = { (uint32_t) n.fChild, (uint32_t) n.fLetter, n.fNext != 0, n.fEnds, n.fBonus };
+		}
+	}
+	return words;
+}
+
+
 InkReaderWords*
 LoadInkReaderWords(const char* path)
 {
 	FILE* f = path != nullptr ? fopen(path, "rb") : nullptr;
 	if (f == nullptr)
 		return nullptr;
-	InkReaderWords* words = (InkReaderWords*) calloc(1, sizeof(InkReaderWords));
-	if (words != nullptr)
-	{
-		words->fRoom = 1024;
-		words->fCount = 1;
-		words->fNodes = (WordNode*) calloc((size_t) words->fRoom, sizeof(WordNode));
-	}
-	bool ok = words != nullptr && words->fNodes != nullptr;
+	NewWords all = { (NewNode*) calloc(1024, sizeof(NewNode)), 1, 1024 };
+	bool ok = all.fNodes != nullptr;
 	// (anything that is not such a line, and the file is damaged: a list that
 	// is partly wrong would only read worse, and nobody would know why)
 	bool whole = false;
@@ -791,22 +884,13 @@ LoadInkReaderWords(const char* path)
 		}
 		for (const char* p = line; ok && *p != 0; p++)
 			ok = *p >= ' ' && *p <= '~' && !(*p >= 'A' && *p <= 'Z');
-		ok = ok && strlen(line) < (size_t) kInkReaderMaxLength - 4 && fabs(number) <= kMostBonus && AddWord(words, line, (float) number);
+		ok = ok && strlen(line) < (size_t) kInkReaderMaxLength - 4 && fabs(number) <= kMostBonus && AddWord(&all, line, (float) number);
 		count++;
 	}
 	ok = ok && whole && !ferror(f);
 	fclose(f);
-	if (!ok)
-	{
-		FreeInkReaderWords(words);
-		return nullptr;
-	}
-	// (its room was doubled whenever it was full)
-	if (WordNode* fitted = (WordNode*) realloc(words->fNodes, (size_t) words->fCount * sizeof(WordNode)))
-	{
-		words->fNodes = fitted;
-		words->fRoom = words->fCount;
-	}
+	InkReaderWords* words = ok ? Fitted(&all) : nullptr;
+	free(all.fNodes);
 	return words;
 }
 
@@ -1003,9 +1087,9 @@ ReadInkChances(const InkReaderModel* model, const InkReaderWords* words, const f
 				}
 				const bool inWord = b.fKind == kInWord, atStart = inWord && b.fNode == 0;
 				const bool ends = inWord && nodes[b.fNode].fEnds;
-				if (inWord && lives > 0)
-					for (long c = nodes[b.fNode].fChild; c != 0; c = nodes[c].fNext)
-						children[(unsigned char) nodes[c].fLetter] = (int32_t) c;
+				const long first = inWord && lives > 0 ? (long) nodes[b.fNode].fChild : 0;
+				for (long c = first; c != 0; c = After(nodes, c))
+					children[nodes[c].fLetter] = (int32_t) c;
 				for (int j = 0; j < lives; j++)
 				{
 					const char letter = model->fAlphabet[live[j] - 1];
@@ -1034,9 +1118,8 @@ ReadInkChances(const InkReaderModel* model, const InkReaderWords* words, const f
 						add(kFree, hasLetter, decade != 0 ? decade : -(hasLetter ? kUnlistedCost : kSymbolCost));
 					}
 				}
-				if (inWord && lives > 0)
-					for (long c = nodes[b.fNode].fChild; c != 0; c = nodes[c].fNext)
-						children[(unsigned char) nodes[c].fLetter] = 0;
+				for (long c = first; c != 0; c = After(nodes, c))
+					children[nodes[c].fLetter] = 0;
 			}
 			int order[kMostNew];
 			for (int i = 0; i < search->fCount; i++)
@@ -1187,9 +1270,9 @@ struct Walk
 	{
 		if (length == fDeepest)
 			return;
-		for (long c = fNodes[node].fChild; c != 0; c = fNodes[c].fNext)
+		for (long c = fNodes[node].fChild; c != 0; c = After(fNodes, c))
 		{
-			const char letter = fNodes[c].fLetter;
+			const char letter = (char) fNodes[c].fLetter;
 			if (fRow[(unsigned char) letter] == 0)
 				continue;
 			const uint8_t* half = fHalf[(unsigned char) letter];
