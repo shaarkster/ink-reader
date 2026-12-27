@@ -51,7 +51,10 @@ The readers need a C++17 compiler and nothing else:
 Everything, the package too, with clang and LLVM's linker (tried with clang 18)
 and Python 3.9 or later:
 
-    python3 run_tests.py [--clang clang++] [--linker ld.lld]
+    python3 run_tests.py [--clang clang++] [--linker ld.lld] [--qemu qemu-system-arm]
+
+With QEMU it also runs the small reader as a Newton's processor would, and
+wants the same answers as on this computer.
 
 ## Use it
 
