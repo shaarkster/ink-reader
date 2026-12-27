@@ -6,12 +6,14 @@
 // anywhere because it stands in front of Rosetta's object (whose +4, TProtocol::Become's, leads to it; PassTable sends every call on). No code
 // is put in RAM: the StrongARM's caches would not notice.
 //   Install(network, words) ==> 1, 2 (was in place) or a refusal, under 0; Remove() ==> 1, 0 (was not) or a refusal
-//   Seen(n, text) ==> how many words so far; in the 128 bytes of `text` the nth's "Rosetta's<0>", at 40 ours, at 80 the one chosen, at 120 what
-//   became of it (kLeft...) and the strokes with, from bit 16, the sixtieths it took, 32 bits each
+//   Seen(n, text), in a trial's build alone (TRIAL) ==> how many words so far; in the 128 bytes of `text` the nth's "Rosetta's<0>", at 40 ours,
+//   at 80 the one chosen, at 120 what became of it (kLeft...) and the strokes with, from bit 16, the sixtieths it took, 32 bits each
+//   UseLetters(letters) and Stroke(unit, left, top, side, letter), unless built without (LETTERS): the writer's own, to choose by (letters.inc)
 //   LogWords(how, out): for finding out why a word was misread, each word's guesses and strokes are held until the script has put them in its
-//   soup, where tools/read_log.py finds them. how: 1 begins, 0 ends, 2 ==> the bytes of the oldest one held, 3 hands it over in `out`; ==> 1 (a
+//   soup, where tools/thenlog.py finds them. how: 1 begins, 0 ends, 2 ==> the bytes of the oldest one held, 3 hands it over in `out`; ==> 1 (a
 //   log), 0 (none) or a refusal
-// What cannot be read (no memory, too long, not a field for words) is left as Rosetta has it.
+// What cannot be read (no memory, too long, not a field for words) is left as Rosetta has it, and so is a password (WritingPassword): that is not
+// logged or remembered either.
 #include "../small/SmallReader.h"
 typedef uint32_t Word; typedef int32_t Ref; typedef uint8_t Byte; typedef uint16_t UniChar;
 struct RefHandle { Ref ref; Word stackPos; }; typedef RefHandle* const& RefArg;
@@ -19,21 +21,30 @@ struct RefHandle { Ref ref; Word stackPos; }; typedef RefHandle* const& RefArg;
 
 // The ROM's: these by their addresses in the US 2.1 ...
 enum : Word { kCallBack = 0x0c10195c, kRosRecognizer = 0x0c10194c, kRosCheckWords = 0x01b77bb4, kRosTable = 0x00388d44,
+	kRootView = 0x0c101934, kCaretView = 0x68, kViewId = 4, kViewParent = 0x1c, kDummyChar = 0x0045c141, kNil = 2,		// (a symbol, and nil, as the script has them)
+	kStrokeFromRef = 0x001ea338,
 	kEngineCallBack = 0x1c8, kEngineArea = 0x1f4 };			// (in the engine's own block, whose address is the word after gRosCallBack)
 // ... and these by their places in the public jump table, the same in every 2.x
 enum : Word { kBinaryData = 0x828, kLength = 0x978, kDisposPtr = 0x1780, kGetHeap = 0x17b8, kSetHeap = 0x184c, kNewPtr = 0x180c, kLockedBinaryPtr = 0x29bc,
 	kUnlockRefArg = 0x2b54, kGetPartialGroup = 0x2d10, kGetSamplePtAddress = 0x2d14, kGetSub = 0x2d34, kSampleX = 0x2d60, kSampleY = 0x2d64,
-	kStrokeSize = 0x2d68, kSubCount = 0x2d74, kTicks = 0x1fec };
+	kStrokeSize = 0x2d68, kSubCount = 0x2d74, kTicks = 0x1fec, kGetVar = 0xc24, kGetSampleOf = 0x2d18, kStrokeSizeOf = 0x2d6c };
 template<class R, class... A> static inline R Rom(Word place, A... a) { return ((R (*)(A...)) (0x01800000 + place))(a...); }
 static inline Ref MakeInt(int32_t v) { return (Ref) ((Word) v << 2); }
 
-enum { kMark = 0x4a4f494e, kSeen = 8, kMostPoints = 3000, kMostMoves = 400, kMost = 10 };
+enum { kMark = 0x4a4f494e, kSeen = 8, kMostPoints = 3000, kMostMoves = 400, kMost = 10,
+	kMostTicks = 12 };				// for comparing with the letters, in sixtieths: then what is not compared yet is left out
 enum { kNotDone, kLeft, kAgreed, kChanged, kNoRoom, kNotRead, kSure, kRescued, kCut };	// what became of a word
 enum : Word { kAreaWords = 0x4e0, kAreaNoWords = 0x1001 };		// (RosRecognizer.cpp's AreaTakesWords)
 
 struct Told { char fRosetta[40], fOurs[40], fChosen[40]; Word fWhat, fStrokes; };	// (fStrokes: from bit 16 on, the time we took, in sixtieths)
 enum : Word { kRecord = 0x574f5244, kLogSize = 8192, kMostRecord = 3400 };	// (words; kLogSize a power of two)
 struct Log { Word fAt, fTaken, fWord[kLogSize]; };				// a ring: written up to fAt, handed over up to fTaken
+#ifdef LETTERS
+#include "letters.inc"
+#else
+struct Comparing { int32_t* fMoves; };
+enum { kTooFar = 1 };		// (never asked)
+#endif
 struct Join
 {
 	Word		fFirst;			// Rosetta's object's first five, but ...
@@ -43,9 +54,15 @@ struct Join
 	Word*		fRosetta;		// +0x14  where PassTable sends the calls
 	Word		fMark, fHeap, fCalls;
 	Log*		fLog;
+	Word		fInside;		// the view of the last word, by its serial number, if the next one there is inside its sentence
 	WholeNetwork fNetwork;
 	SmallWords	fWords;
+#ifdef LETTERS
+	Letters		fLetters;
+#endif
+#ifdef TRIAL
 	Told		fTold[kSeen];
+#endif
 };
 
 HIDDEN const Word PassTable[];
@@ -79,6 +96,7 @@ HandOver(Word from, Word to)
 
 #include "choose.inc"
 #include "cut.inc"
+#include "inside.inc"
 #include "runtime.inc"
 
 
@@ -97,12 +115,24 @@ Group(Word self, Word* strokes)
 	return *strokes < 1 || *strokes > kMostStrokes ? 0 : group;
 }
 
+// Whether the caret is in a line that hides its text (the ROM's blindEntryLine, or one made from it: it has a `dummyChar`). Ink on such a line
+// never comes here: it only puts the caret there; but what is written elsewhere may be meant for it
+static bool
+WritingPassword(Word view)
+{
+	if (!Ram(view)) return false;
+	RefHandle slot = { (Ref) kDummyChar, 0 }; RefHandle* const s = &slot;
+	return (Word) Rom<Ref>(kGetVar, view, &s) != kNil;
+}
+
+// `most`: the moves that may be read, less these afterwards
 static long
-ReadPoints(Join* join, const WholePoint* points, const long* counts, long strokes, WholeWord* ours, long room, Word* what)
+ReadPoints(Join* join, const WholePoint* points, const long* counts, long strokes, WholeWord* ours, long room, long* most, Word* what, Comparing* c)
 {
 	const long frames = WholeMoves(points, counts, strokes, nullptr, kMostMoves);
 	*what = kNotRead;
-	if (frames < 1) return 0;
+	if (frames < 1 || frames > *most) return 0;
+	*most -= frames;
 	int32_t* moves = Rom<int32_t*>(kNewPtr, (Word) frames * 12);
 	void* memory = moves != nullptr ? Rom<void*>(kNewPtr, (Word) SmallRoom(&join->fNetwork, frames)) : nullptr;
 	long n = 0;
@@ -112,14 +142,20 @@ ReadPoints(Join* join, const WholePoint* points, const long* counts, long stroke
 		WholeMoves(points, counts, strokes, moves, frames);
 		n = ReadSmall(&join->fNetwork, &join->fWords, moves, frames, memory, ours, room);
 		Rom<void>(kDisposPtr, memory);
+#ifdef LETTERS
+		if (c != nullptr && n > 0 && join->fLetters.fSize > 0 && (memory = Rom<void*>(kNewPtr, (Word) ComparingRoom(frames, kMostMoves))) != nullptr)
+			BeginComparing(c, &join->fLetters, moves, frames, kMostMoves, memory);
+#else
+		(void) c;
+#endif
 	}
 	if (moves != nullptr) Rom<void>(kDisposPtr, moves);
 	return n;
 }
 
-// `rosettas`: its first guess; `cut`: the words, if this was several (or no text)
+// `rosettas`: its first guess; `cut`: the words, if this was several (or no text); `c`: ready if the writer's letters are known, its fMoves then to be let go
 static long
-ReadStrokes(Join* join, Word self, Word strokes, const char* rosettas, WholeWord* ours, WholeWord* cut, Word* what)
+ReadStrokes(Join* join, Word self, Word strokes, const char* rosettas, WholeWord* ours, WholeWord* cut, Heights* heights, Word* what, Comparing* c)
 {
 	*what = kNotRead;
 	const Word group = Group(self, &strokes);
@@ -150,13 +186,16 @@ ReadStrokes(Join* join, Word self, Word strokes, const char* rosettas, WholeWord
 				p->fY = Rom<int32_t>(kSampleY, self, at) >> 13;
 			}
 		}
-		n = ReadPoints(join, points, counts, (long) strokes, ours, kOurs, what);
+		long most = kMostMoves;
+		n = ReadPoints(join, points, counts, (long) strokes, ours, kOurs, &most, what, c);
+		*heights = MeasureHeights(points, counts, (long) strokes);
 		WholePoint* room = nullptr;
-		if (n > 0 && CutWorthTrying(&join->fWords, rosettas, ours) && (room = Rom<WholePoint*>(kNewPtr, (Word) total * (Word) sizeof(WholePoint))) != nullptr)
+		if (n > 0 && cut != nullptr && CutWorthTrying(&join->fWords, rosettas, ours) && (room = Rom<WholePoint*>(kNewPtr, (Word) total * (Word) sizeof(WholePoint))) != nullptr)
 		{
 			Word piece;
+			most = (kMostMoves - most) * kCutWork;
 			Cut(points, counts, (long) strokes, room, cut, [&](const WholePoint* p, const long* sizes, long some, WholeWord* word) {
-				return ReadPoints(join, p, sizes, some, word, 1, &piece) > 0; });
+				return ReadPoints(join, p, sizes, some, word, 1, &most, &piece, nullptr) > 0; });
 			Rom<void>(kDisposPtr, room);
 		}
 		Rom<void>(kDisposPtr, points);
@@ -226,6 +265,16 @@ EndLog(Join* j)
 	Rom<void>(kDisposPtr, (void*) log);
 }
 
+#ifdef LETTERS
+static void
+DropLetters(Join* j)
+{
+	const Byte* bytes = j->fLetters.fBytes;
+	j->fLetters = { nullptr, 0 };
+	if (bytes != nullptr) Rom<void>(kDisposPtr, (void*) bytes);
+}
+#endif
+
 // `chosen` into `list`, `second` (if any), then Rosetta's others ==> how many
 static Word
 InOrder(const char* chosen, const char* second, char** words, const UniChar* scores, Word count, const char** list, UniChar* with)
@@ -245,26 +294,36 @@ InOrder(const char* chosen, const char* second, char** words, const UniChar* sco
 
 // ==> how many guesses are in `list`, the better first; 0: as they are. `ours` has one more place, for words cut
 static Word
-Better(Join* join, Word self, char** words, UniChar* scores, Word strokes, Word count, Told* told, WholeWord* ours, long* read, const char** list, UniChar* with)
+Better(Join* join, Word self, char** words, UniChar* scores, Word strokes, Word count, bool inside, Told* told, WholeWord* ours, long* read, const char** list, UniChar* with, Comparing* c)
 {
 	bool letters = false;
 	for (const char* p = words[0]; *p != 0; p++) letters = letters || IsLetter(*p) || (Byte) *p >= 128;
 	const bool ink = scores[0] >= kInkScore, after = ink || !letters;
 	WholeWord& cut = ours[kOurs];
+	const auto change = [&](const char* to) -> Word {
+		if (to == nullptr || Equal(to, words[0])) return 0;
+		Tell(told->fChosen, to);
+		told->fWhat = kChanged;
+		return InOrder(to, nullptr, words, scores, count, list, with); };
 	const char* number = ink ? nullptr : Number(&join->fWords, words, scores, (long) count, cut.fText);
-	if (number != nullptr || (!after && Sure(&join->fWords, words, scores, (long) count)))
+	const bool sure = number != nullptr || (!after && Sure(&join->fWords, words, scores, (long) count));
+	if (sure && number == nullptr) number = Degrees(words, scores, (long) count);
+	if (sure && !IsDigitAndDegree(words[0]))
 	{
 		told->fWhat = kSure;
-		if (number == nullptr) number = Degrees(words, scores, (long) count);
-		if (number == nullptr || Equal(number, words[0])) return 0;
-		Tell(told->fChosen, number);
-		told->fWhat = kChanged;
-		return InOrder(number, nullptr, words, scores, count, list, with);
+		return change(number);
 	}
 	const Word start = Rom<Word>(kTicks);
-	cut.fText[0] = 0;
-	const long n = *read = ReadStrokes(join, self, strokes, words[0], ours, &cut, &told->fWhat);
-	told->fStrokes += (Rom<Word>(kTicks) - start) << 16;
+	if (!sure) cut.fText[0] = 0;
+	Heights heights = { 0, 0 };
+	const long n = *read = ReadStrokes(join, self, strokes, words[0], ours, sure ? nullptr : &cut, &heights, &told->fWhat, c);
+	const Word then = Rom<Word>(kTicks);
+	told->fStrokes += (then - start) << 16;
+	if (sure)		// (but "9\xa1" may be "go")
+	{
+		told->fWhat = kSure;
+		return change(n > 0 && IsWordForDegree(&join->fWords, words, scores, (long) count, ours) ? ours[0].fText : number);
+	}
 	if (n < 1)
 		return 0;
 	if (cut.fText[0] != 0)
@@ -290,8 +349,15 @@ Better(Join* join, Word self, char** words, UniChar* scores, Word strokes, Word 
 		for (Word i = 0; !ink && i < count && m < kMost; i++) list[m] = words[i], with[m++] = scores[i];
 		return m;
 	}
-	const char* chosen = Choose(&join->fWords, words, scores, (long) count, ours, n);
+	const char* chosen = KeepRosettas(words, scores, (long) count, ours);
+	if (chosen == nullptr) chosen = Choose(&join->fWords, words, scores, (long) count, ours, n, [&]([[maybe_unused]] const char* text, [[maybe_unused]] int32_t most) {
+#ifdef LETTERS
+		if (c->fMoves != nullptr && Rom<Word>(kTicks) - then <= kMostTicks) return FarFrom(c, text, most);
+#endif
+		return -1; });
+	told->fStrokes += (Rom<Word>(kTicks) - then) << 16;
 	if (Decade(chosen, cut.fText)) chosen = cut.fText;		// ("SOs" is no word)
+	if (inside) chosen = SmallInside(&join->fWords, chosen, [&](long i) { return ours[i].fText; }, n, heights, cut.fText);
 	Tell(told->fOurs, ours[0].fText); Tell(told->fChosen, chosen);
 	told->fWhat = Equal(chosen, words[0]) ? kAgreed : kChanged;
 	return InOrder(chosen, ours[0].fText, words, scores, count, list, with);
@@ -308,12 +374,27 @@ Hook(char** words, UniChar* scores, Word strokes, Word count)
 	if (join == nullptr || *(const Byte*) (self + 0x1c) != 0 || !Ram(engine) || count < 1 || count > 100
 	 || (At(engine + kEngineArea) & kAreaWords) == 0 || (At(engine + kEngineArea) & kAreaNoWords) != 0)
 		return on(words, scores, strokes, count);
-	Told* told = &join->fTold[join->fCalls++ % kSeen];
+	const Word root = At(kRootView), view = Ram(root) ? At(root + kCaretView) : 0;
+	if (WritingPassword(view)) return on(words, scores, strokes, count);
+#ifdef TRIAL
+	Told* told = &join->fTold[join->fCalls % kSeen];
+#else
+	Told here, *told = &here;
+#endif
+	join->fCalls++;
 	Tell(told->fRosetta, words[0]); Tell(told->fChosen, words[0]); told->fOurs[0] = 0;
 	told->fStrokes = strokes; told->fWhat = kLeft;
-	WholeWord ours[kOurs + 1]; const char* list[kMost]; UniChar with[kMost]; long n = 0;
-	const Word m = Better(join, self, words, scores, strokes, count, told, ours, &n, list, with);
+	WholeWord ours[kOurs + 1]; const char* list[kMost]; UniChar with[kMost]; long n = 0; Comparing c; c.fMoves = nullptr;
+	const Word where = Ram(view) ? At(view + kViewId) : 0, parent = Ram(view) ? At(view + kViewParent) : 0;
+	const bool inside = join->fInside != 0 && (join->fInside == where || (Ram(parent) && join->fInside == At(parent + kViewId)));	// (a note's first word makes a paragraph in it)
+	const Word m = Better(join, self, words, scores, strokes, count, inside, told, ours, &n, list, with, &c);
+	if (c.fMoves != nullptr)
+	{
+		const Word heap = Rom<Word>(kGetHeap);
+		Rom<void>(kSetHeap, join->fHeap); Rom<void>(kDisposPtr, (void*) c.fMoves); Rom<void>(kSetHeap, heap);
+	}
 	if (join->fLog != nullptr) LogWord(join->fLog, self, join->fCalls, words, scores, count, told, ours, n);
+	join->fInside = (m == 0 && scores[0] >= kInkScore) || EndsSentence(told->fChosen) ? 0 : where;		// (ink says nothing)
 	if (m == 0) on(words, scores, strokes, count);
 	else on((char**) list, with, strokes, m);
 }
@@ -353,9 +434,44 @@ Remove(RefArg, RefArg network)
 	*(Word*) (At(kRosRecognizer) + 4) = (Word) j->fRosetta;
 	j->fMark = 0;
 	EndLog(j);
+#ifdef LETTERS
+	DropLetters(j);
+#endif
 	Rom<void>(kUnlockRefArg, &network); Rom<void>(kDisposPtr, (void*) j);
 	return MakeInt(1);
 }
+
+#ifdef LETTERS
+// The writer's own letters from now on, as they are kept (letters.inc); none if `letters` is empty ==> the bytes they take ready to compare, or a refusal
+extern "C" Ref
+UseLetters(RefArg, RefArg letters)
+{
+	Join* j = There();
+	if (j == nullptr) return MakeInt(-10);
+	DropLetters(j);
+	const long size = Rom<long>(kLength, letters->ref);
+	if (size < 1) return MakeInt(0);
+	Byte* bytes = Rom<Byte*>(kNewPtr, (Word) size);
+	WholePoint* points = Rom<WholePoint*>(kNewPtr, (Word) (kLetterPoints * sizeof(WholePoint)));
+	if (bytes != nullptr && points != nullptr) j->fLetters = { bytes, MakeLetters(Rom<const Byte*>(kBinaryData, letters->ref), size, bytes, points) };
+	else if (bytes != nullptr) Rom<void>(kDisposPtr, (void*) bytes);
+	if (points != nullptr) Rom<void>(kDisposPtr, (void*) points);
+	return MakeInt(j->fLetters.fBytes != nullptr ? (int32_t) j->fLetters.fSize : -2);
+}
+
+// The stroke of a script's `unit` added to `letter`, which has kLetterRoom; its box on the screen ==> the letter's size now, or 0
+extern "C" Ref
+Stroke(RefArg, RefArg unit, RefArg left, RefArg top, RefArg side, RefArg letter)
+{
+	const Word self = At(kRosRecognizer), stroke = At(((Word (*)(RefArg)) kStrokeFromRef)(unit) + 4);
+	const int32_t x = (left->ref >> 2) * 8, y = (top->ref >> 2) * 8, wide = side->ref >> 2;
+	if (!Ram(stroke) || wide < 1 || Rom<long>(kLength, letter->ref) != kLetterRoom) return MakeInt(0);
+	return MakeInt((int32_t) AddStroke(Rom<Byte*>(kBinaryData, letter->ref), Rom<long>(kStrokeSizeOf, self, stroke), [&](long i) {
+		const Word at = Rom<Word>(kGetSampleOf, self, stroke, (Word) i);
+		return WholePoint{ ((Rom<int32_t>(kSampleX, self, at) >> 13) - x) * (kBoxSide / 8) / wide + kBoxEdge,
+			((Rom<int32_t>(kSampleY, self, at) >> 13) - y) * (kBoxSide / 8) / wide + kBoxEdge }; }));
+}
+#endif
 
 extern "C" Ref
 LogWords(RefArg, RefArg how, RefArg out)
@@ -387,6 +503,7 @@ LogWords(RefArg, RefArg how, RefArg out)
 	return MakeInt(log != nullptr);
 }
 
+#ifdef TRIAL
 extern "C" Ref
 Seen(RefArg, RefArg n, RefArg out)
 {
@@ -400,3 +517,4 @@ Seen(RefArg, RefArg n, RefArg out)
 	}
 	return MakeInt((int32_t) j->fCalls);
 }
+#endif

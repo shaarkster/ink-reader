@@ -51,23 +51,24 @@ def main():
         print('not tried: the readers and the package (no %s: --clang)' % clang[0])
         return
     with tempfile.TemporaryDirectory() as tmp:
-        def reader(name, folder):
+        def reader(name, folder, *others):
             program = os.path.join(tmp, name)
-            step(name + ' compiled', *clang, *CHECKED, '%s/test_%s.cpp' % (folder, name), '%s/%s.cpp' % (folder, name), '-o', program)
+            step(name + ' compiled', *clang, *CHECKED, '%s/test_%s.cpp' % (folder, name), '%s/%s.cpp' % (folder, name), *others, '-o', program)
             step(name, program, tmp)
 
         def package(name, *options):
             step('the package for ' + name, sys.executable, 'package/build.py', '--network', os.path.join(tmp, 'small-model.bin'),
                  '--clang', a.clang, '--linker', a.linker,
                  '-o', os.path.join(tmp, name + '.pkg'), *options)
-        together(*jobs, (reader, 'InkReader', 'full'), (reader, 'InkChooser', 'full'), (reader, 'SmallReader', 'small'))
+        together(*jobs, (reader, 'InkReader', 'full'), (reader, 'InkChooser', 'full'),
+                 (reader, 'InkLetters', 'full', 'full/InkReader.cpp'), (reader, 'SmallReader', 'small'))
         choose = os.path.join(tmp, 'choose')
         step('the choice compiled', *clang, *CHECKED, 'package/test_choose.cpp', 'small/SmallReader.cpp', '-o', choose)
         step('the choice', choose)
         if not shutil.which(linker[0]):
             print('not tried: the package (no %s: --linker)' % linker[0])
             return
-        together((package, 'a Newton'), (package, 'Einstein', '--einstein'))
+        together((package, 'a Newton'), (package, 'Einstein', '--einstein'), (package, 'a Newton, without letters', '--no-letters'))
 
 
 if __name__ == '__main__':

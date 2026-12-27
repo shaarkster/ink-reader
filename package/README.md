@@ -8,6 +8,7 @@ on, and then stays on after a restart.
     python3 package/build.py --network small-model.bin [--einstein]
 
 `--einstein` leaves out instructions the Einstein emulator does not have.
+`--no-letters` leaves out [My Letters](#my-letters), about 15 KB.
 The package is `InkReader:cmrichmond`, version 1. Delete the one a Newton has
 before you install another of the same version.
 `build.py` lists the other options.
@@ -23,7 +24,7 @@ package is deleted.
 
     python3 tools/read_log.py einstein.flash -o words
 
-reads it from Einstein's store, which may be in use. **It logs passwords too**,
+reads it from Einstein's store, which may be in use. **It may log passwords** ([which](#still-missing)),
 and a store erases late: what is deleted can be found in its bytes for a while.
 
 **Send words...** lists what is logged, the newest first. The words that have
@@ -33,6 +34,18 @@ still while the list is open. The same program reads the note's text, and says
 what was meant; `Tell` in `app.ns.in` describes the lines:
 
     python3 tools/read_log.py note.txt -o words
+
+## My Letters
+
+**Use my letters to help check words** lets the writer's own letters help to
+choose between close guesses. **My Letters...** is the page to write them on:
+0-9, A-Z and a-z, each in two boxes. The small X in a box empties it. An
+experiment, and off until it is ticked.
+
+Each box is saved as it is written, in a soup of its own,
+`InkReader letters:cmrichmond` on the internal store. **It stays when the
+package is deleted**, so that a new version finds the letters: use **Forget...**
+on the page first to be rid of them.
 
 ## Where it works
 
@@ -49,13 +62,14 @@ changed.
 ## How it works
 
 - The words are Apple's own, read where they lie in the ROM: about 73,800 in
-  three lists. The package holds none of them, and is about 140 KB.
+  three lists. The package holds none of them, and is about 150 KB.
 - Rosetta hands each word's guesses over through one pointer. `Hook`
   (`join.cpp`) goes in there: guesses in, the better order out.
 - `choose.inc` picks the word, from Rosetta's scores, the ink reader's, and
   how common a word is. What is known of the mistakes of both, the rules
-  below, is in `rules.inc`, and `cut.inc` cuts words Rosetta joined: newton-re
-  uses these two files as well, with the full-size reader.
+  below, is in `rules.inc`, `cut.inc` cuts words Rosetta joined, and `inside.inc`
+  makes capitals small inside a sentence: newton-re uses these three files as
+  well, with the full-size reader.
 - Rosetta is not questioned when its word is listed, has the best score there
   is, and no other is near it. (With a score up to 100 let through, 14 of
   1,900 words went wrong for it.)
@@ -77,21 +91,44 @@ changed.
   Rosetta itself hardly believes (a score of 400 or worse, `#00.` for "too.")
   gives way to three letters and e^-4. Of 757 first guesses without a letter
   no right one was lost.
+- `letters.inc` lets the writer's own letters help: each close guess is drawn in
+  them and laid over the ink, and one little worse but more like the ink is taken,
+  if it is a listed word without a digit. `letters.ns.in` is
+  the page to write them on, and `UseLetters` takes them from its soup. In a trial outside the
+  package, on the owner's 713 words 660 right became 672, on 1,764 by 30 others
+  1,449 became 1,520. All letters written twice are 9 KB; about 27 KB
+  more is borrowed while a word is chosen. By a count of instructions a guess
+  takes a twenty-fifth of the time the reading does, and after 0.2 s no more are compared.
+- Rosetta's own word stays if it is as good as sure of it and the ink reader reads
+  nothing well (under e^-4): "AWOL" had become "took". Of 2,844 words 7 were
+  mended, none spoiled.
+- A capital inside a sentence becomes small (`inside.inc`) if the first letter is no taller
+  than a small one beside the others (c, o, s, u, v, w and z, whose two forms are
+  alike), or if the ink reader has the small form first, and the word is
+  listed with a small letter: "paris" is not, "mark" is, so a Mark may
+  lose his capital. Acronyms stay. Of one writer's 44 wrong capitals 23 were
+  mended and 2 right ones spoiled, both after a period that was not read. A word Rosetta is sure of
+  is not looked at. The package knows only the word before, in the same paragraph: a
+  new line of a list there counts as the same sentence, and 11 of 137 right capitals
+  would be lost in such places.
 - Words Rosetta took for one are cut at the gaps ("water on"), if Rosetta's guess is
   no listed word, the ink reader reads the whole badly (under e^-4.5) and
   every piece well (over e^1, two letters or more). So "a" and "I" are not cut off.
   Of 3,756 single words 2 were cut, both misread before; of 728 numbers and
   360 drawings none.
+  All pieces together may take three times the reading of the whole, no more.
 - Where Rosetta's first guess has a degree sign it stands: the ink reader has none.
+  Only a digit and the sign alone ("9°") give way, to a listed word the ink reader
+  is sure of and Rosetta has near ("go").
 - The reader counts again only what changed by more than 1/32 since the move
   before (`STILL`). Of 226 words, right alone / with Rosetta: exact 214 / 213,
   1/32 213 / 214, 1/16 210 / 212, 1/8 205 / 207.
 
 ## Still missing
 
-- **It does not know a password field from another.** What is written there is
-  read as well, and the last eight words, passwords too, stay in memory for the
-  tests to look at (nothing shows them). To be mended before any release.
+- **It knows only the Newton's own kind of password line**, the one that shows dots.
+  While the caret is in one, nothing is read or logged. A password written in an
+  ordinary line of some other program is read like any word.
 - It must stay on the internal store: pull out a card it runs from, and its
   code is gone with it.
 - It cannot learn the writer's hand, read words Rosetta left as ink, or join a

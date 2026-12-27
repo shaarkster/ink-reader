@@ -233,6 +233,30 @@ IsWord(const char* s, long least)		// letters and marks alone, and letters enoug
 	return letters >= least;
 }
 
+// "go" is easily a digit and a degree sign to Rosetta, and sure ("9\xa1"): ours, when we are sure of it, it is listed and Rosetta has it near
+enum { kDegreeChance = 2 * 65536, kDegreeWordGap = 100 };
+static inline bool	IsDigitAndDegree(const char* s)	{ return s[0] >= '0' && s[0] <= '9' && (uint8_t) s[1] == kDegree && s[2] == 0; }
+template<class List> static inline bool
+IsWordForDegree(const List* w, char** words, const uint16_t* scores, long count, const WholeWord* ours)
+{
+	if (!IsDigitAndDegree(words[0]) || ours->fScore < kDegreeChance || !Listed(w, ours->fText)) return false;
+	for (long i = 1; i < count; i++)
+		if (scores[i] <= scores[0] + kDegreeWordGap && SameWord(words[i], ours->fText)) return true;
+	return false;
+}
+
+// Rosetta's own word, if it is as good as sure of it and the ink reader reads nothing well: an acronym or a name, in no list ("AWOL" became "took").
+// The first of its best that has letters alone (not "AW0L"); null: there is none. Of 2,844 words 7 were mended, none spoiled.
+// `nothing`: the full-size reader is surer, and still right at e^-6 ("supposed")
+enum { kRosettaSure = 15, kReadsNothing = -4 * 65536 };
+static inline const char*
+KeepRosettas(char** words, const uint16_t* scores, long count, const WholeWord* ours, int32_t nothing = kReadsNothing)
+{
+	if (scores[0] > kRosettaSure || ours->fScore >= nothing) return nullptr;
+	for (long i = 0; i < count && scores[i] <= scores[0] + 3 * kRosettaSure; i++) if (IsWord(words[i], 3)) return words[i];
+	return nullptr;
+}
+
 static inline bool
 IsWordAfterAll(const WholeWord* ours, long count, uint16_t score)
 {

@@ -403,7 +403,7 @@ OpenSmallWords(SmallWords* words, const uint8_t* rom)
 }
 
 long
-NextPlaces(const SmallWords* words, const uint32_t* from, long count, char letter, uint32_t* to, int* common)
+NextPlaces(const SmallWords* words, const uint32_t* from, long count, char letter, uint32_t* to, int* common, bool asIs)
 {
 	long n = 0;
 	*common = 0;
@@ -420,7 +420,7 @@ NextPlaces(const SmallWords* words, const uint32_t* from, long count, char lette
 			const uint8_t* const extra = next;
 			if ((flags & 0x10) != 0)
 				next += bytes;
-			if ((is >= 'A' && is <= 'Z' ? is + 32 : is) == (uint32_t) (uint8_t) letter)
+			if ((is >= 'A' && is <= 'Z' && !asIs ? is + 32 : is) == (uint32_t) (uint8_t) letter)
 			{
 				if ((flags & 0x10) != 0)
 				{
@@ -468,7 +468,7 @@ Child(const SmallWords* words, Prefixes* all, long node, char letter)		// 0 for 
 	if ((node == 0 || from.fCount != 0) && all->fCount < kMostPrefixes && all->fHeld + kMostPlaces <= kMostHeld)
 	{
 		int common;
-		const long n = NextPlaces(words, node == 0 ? NULL : all->fPlaces + from.fFirst, from.fCount, letter, all->fPlaces + all->fHeld, &common);
+		const long n = NextPlaces(words, node == 0 ? NULL : all->fPlaces + from.fFirst, from.fCount, letter, all->fPlaces + all->fHeld, &common, false);
 		if (n > 0 || common != 0)
 		{
 			to = all->fCount++;

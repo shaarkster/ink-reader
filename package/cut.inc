@@ -1,8 +1,9 @@
 // Words Rosetta took for one ("wateron"), cut where the gaps are: for join.cpp and newton-re's HostInkReader.cpp, after rules.inc.
 // Only what reads very badly whole, and every piece of it well, is cut. Of 430 words of one writer's this cut the 4 that were joined, no other
 // (the limits were chosen on those words. "the gas" reads as "these," with e^-4.6; of 3,756 single words by many writers, none that was read right is cut
-// under e^-4.5, "asset." under e^-4)
-enum { kCutUnder = -9 * 32768, kPieceChance = 65536, kPieceLetters = 2, kMostCuts = 3, kLeastGap = 4 * 8, kMostStrokes = 40 };
+// under e^-4.5, "asset." under e^-4). kCutWork: how many times the word's own moves may be read in pieces, all together ("for all good" took 2.9;
+// "acronym" 4.4, for nothing: 5.6 s)
+enum { kCutUnder = -9 * 32768, kPieceChance = 65536, kPieceLetters = 2, kMostCuts = 3, kCutWork = 3, kLeastGap = 4 * 8, kMostStrokes = 40 };
 
 template<class List> static inline bool	CutWorthTrying(const List* w, const char* rosettas, const WholeWord* ours)
 						{ return ours[0].fScore < kCutUnder && !Listed(w, rosettas); }

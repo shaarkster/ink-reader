@@ -13,8 +13,9 @@ Output
     inputs and compiler give the same bytes.
 Invocation
     python3 package/build.py --network small-model.bin
-        [--einstein] [--clang PROGRAM] [--linker "PROGRAM ARGUMENT"] [-o OUT.pkg]
+        [--einstein] [--no-letters] [--clang PROGRAM] [--linker "PROGRAM ARGUMENT"] [-o OUT.pkg]
     --einstein leaves out the instructions the Einstein emulator has not.
+    --no-letters leaves out the writer's own letters (letters.inc, letters.ns.in).
     A trial (--test N): puts itself on, tells every word in the log for N half
     seconds, then removes itself (--end remove), switches itself off (--end
     off) or stays; --space 0-9 sets Rosetta's letterSpaceCursiveOption.
@@ -30,9 +31,10 @@ from newton.script import ScriptError, Source
 
 FLAGS = '''-target armebv4-none-eabi -mfloat-abi=soft -ffreestanding -fPIC -fvisibility=hidden -fno-exceptions -fno-rtti
     -fno-unwind-tables -fno-jump-tables -fwrapv -O2 -Wall -Wextra -ffunction-sections -std=c++17'''.split()
+SMALLER = {'join': ['-Oz']}      # 7 KB less; a word is read 1 % slower, by the count of instructions
 LAYOUT = '''SECTIONS { . = 0; .text : { *(.text*) *(.rodata*) } .data : { *(.data*) *(.bss*) *(.got*) }
     /DISCARD/ : { *(.ARM*) *(.comment) *(.note*) } }'''
-ENTRIES = ('Install', 'Remove', 'Seen', 'LogWords')
+ENTRIES = ('Install', 'Remove', 'LogWords')      # and UseLetters and Stroke, unless --no-letters; in a trial Seen, which keeps the last words in memory
 NAME, VERSION = 'InkReader:cmrichmond', 1        # a Newton refuses a package of the same name and version as one it has
 DATE = 3880828800        # 2026-12-23, in seconds from 1904: fixed, so a build can be repeated
 ENDS = {'remove': 'foreach p in GetPackages() do if StrEqual(p.title, "InkReader:cmrichmond") then '
@@ -81,24 +83,25 @@ def linked(elf):
     return elf[text[4]:text[4] + text[5]], places
 
 
-def machine_code(clang, linker, einstein):
+def machine_code(clang, linker, einstein, trial=False, letters=True):
     """==> the code, and the places of ENTRIES in it."""
-    flags = FLAGS + ['-DFOR_EINSTEIN'] * einstein
+    flags = FLAGS + ['-DFOR_EINSTEIN'] * einstein + ['-DTRIAL'] * trial + ['-DLETTERS'] * letters
+    entries = ENTRIES + ('UseLetters', 'Stroke') * letters + ('Seen',) * trial
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         objects = []
         for source in (HERE / 'join.cpp', ROOT / 'small' / 'SmallReader.cpp'):
             objects.append(tmp / (source.stem + '.o'))
-            run(*clang, *flags, '-c', source, '-o', objects[-1])
+            run(*clang, *flags, *SMALLER.get(source.stem, []), '-c', source, '-o', objects[-1])
             if einstein:
-                bad = NOT_IN_EINSTEIN.findall(run(*clang, *flags, '-S', source, '-o', '-').decode())
+                bad = NOT_IN_EINSTEIN.findall(run(*clang, *flags, *SMALLER.get(source.stem, []), '-S', source, '-o', '-').decode())
                 if bad:
                     sys.exit('build.py: %s: instructions Einstein has not: %s' % (source.name, bad[:5]))
         (tmp / 'flat.ld').write_text(LAYOUT)
-        keep = [x for e in ENTRIES[1:] for x in ('-u', e)]
-        run(*linker, '-T', tmp / 'flat.ld', '--emit-relocs', '--gc-sections', '-e', ENTRIES[0], *keep, *objects, '-o', tmp / 'join.elf')
+        keep = [x for e in entries[1:] for x in ('-u', e)]
+        run(*linker, '-T', tmp / 'flat.ld', '--emit-relocs', '--gc-sections', '-e', entries[0], *keep, *objects, '-o', tmp / 'join.elf')
         code, places = linked((tmp / 'join.elf').read_bytes())
-    return code, {e: places[e] for e in ENTRIES}
+    return code, {e: places[e] for e in entries}
 
 
 def script(places, build='', test=None, end='stay', space=-1):
@@ -108,6 +111,12 @@ def script(places, build='', test=None, end='stay', space=-1):
         for mark, value in (('@TURNS@', str(test)), ('@END@', ENDS[end]), ('@SPACE@', str(space))):
             trial = trial.replace(mark, value)
     text = (HERE / 'app.ns.in').read_text(encoding='ascii').replace('@TEST@', trial).replace('@BUILD@', build)
+    mine = 'UseLetters' in places
+    text += (HERE / 'letters.ns.in').read_text(encoding='ascii') * mine
+    for mark, value in (('@MINE@', '_proto: ijMine, ' * mine), ('@OWN@', ", 'useBox, ijUse, 'writtenView, ijWritten], useBox: nil, writtenView: nil" if mine else ']'),
+                        ('@GIVE@', '      if want and r >= 0 then :GiveLetters();\n' * mine), ('@CLOSE@', '      :CloseLetters();\n' * mine),
+                        ('@LINES@', ', ijUse, ijMyLetters, ijWritten, ijAsk' * mine), ('@HIGH@', '228' if mine else '204'), ('@ROOM@', '514')):
+        text = text.replace(mark, value)
     for name, place in places.items():
         text = text.replace('@%s@' % name, str(place))
     return text
@@ -128,6 +137,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--network', required=True, type=Path)
     ap.add_argument('--einstein', action='store_true')
+    ap.add_argument('--no-letters', action='store_true')
     ap.add_argument('--clang', default=os.environ.get('CLANG', 'clang++'))
     ap.add_argument('--linker', default=os.environ.get('LLD', 'ld.lld'))
     ap.add_argument('--test', type=int)
@@ -141,7 +151,7 @@ def main():
         sys.exit('build.py: %s' % e)
     if network[:8] != b'NINK\0\0\0\3' :
         sys.exit('build.py: not a small network (tools/small_model.py)')
-    code, places = machine_code(shlex.split(a.clang), shlex.split(a.linker), a.einstein)
+    code, places = machine_code(shlex.split(a.clang), shlex.split(a.linker), a.einstein, a.test is not None, not a.no_letters)
     try:
         data = package(code, places, network, test=a.test, end=a.end, space=a.space)
     except ScriptError as e:

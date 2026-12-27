@@ -153,6 +153,86 @@ Teach(InkReaderModel* model, const char* text, long strokes, long times)
 	return learnt;
 }
 
+// Words like the guesses: which are near enough, and their chances against all the ways to write them, added up
+static void
+TestWordsLike()
+{
+	const std::string alphabet = "ackorwW";
+	const long letters = (long) alphabet.size(), columns = letters + 1, frames = 6;
+	std::string bytes = "NINK";
+	for (long v : { 1L, letters, 1L, 1L, 3L })
+		bytes += { (char) 0, (char) 0, (char) 0, (char) v };
+	bytes += alphabet + std::string((size_t) (4 * (2 * 4 * (3 + 1 + 1) + columns * 3)), '\0');
+	InkReaderModel* model = LoadInkReaderModel(File("like.bin", bytes).c_str());
+	InkReaderWords* words = LoadInkReaderWords(File("like.tsv", "a\nc'k\ncook\t2\nrook\nroo\nwork\t1.5\nworkaroo\nwok\n\t8\n").c_str());
+	EXPECT(model != nullptr && words != nullptr);
+	if (model == nullptr || words == nullptr)
+		return;
+	std::vector<float> chances;
+	unsigned seed = 7;
+	for (long t = 0; t < frames; t++)
+	{
+		double row[16], all = 0;
+		for (long i = 0; i < columns; i++)
+			all += row[i] = 1 + (seed = seed * 1103515245 + 12345) / 65536 % 1000;
+		for (long i = 0; i < columns; i++)
+			chances.push_back((float) log(row[i] / all));
+	}
+	auto truly = [&](const std::string& word)
+	{
+		double sum = 0;
+		long ways = 1;
+		for (long t = 0; t < frames; t++)
+			ways *= columns;
+		for (long way = 0; way < ways; way++)
+		{
+			std::string said;
+			double chance = 0;
+			long last = 0;
+			for (long t = 0, rest = way; t < frames; t++, rest /= columns)
+			{
+				const long i = rest % columns;
+				if (i != 0 && i != last && !(last != 0 && tolower(alphabet[(size_t) i - 1]) == tolower(alphabet[(size_t) last - 1])))
+					said += (char) tolower(alphabet[(size_t) i - 1]);
+				chance += chances[(size_t) (t * columns + i)];
+				last = i;
+			}
+			if (said == word)
+				sum += exp(chance);
+		}
+		return log(sum);
+	};
+	InkReaderWord out[8];
+	const InkReaderHint hints[] = { { "\"Wak,", 0 }, { "cook", 1.25f }, { "zzzzzz", 0 }, { "?", 0 }, { "a", 7 }, { "a", NAN } };
+	const long n = WordsLikeInk(model, words, chances.data(), frames, columns, hints, 6, out, 8);
+	const struct { const char* fWord; double fBonus, fSlips; } right[] = { { "work", 1.5, 1.5 }, { "wok", 0, 0.5 }, { "a", 0, 2 } };
+	EXPECT(n == 3);													// not "cook", a guess itself, "rook", too far, nor "c'k", which cannot be written
+	for (const auto& r : right)
+	{
+		bool found = false;
+		for (long i = 0; i < n; i++)
+			if (strcmp(out[i].fText, r.fWord) == 0)
+				found = fabs(out[i].fScore - (truly(r.fWord) + r.fBonus - r.fSlips)) < 1e-4;
+		EXPECT(found);
+	}
+	for (long i = 1; i < n; i++)
+		EXPECT(out[i].fScore <= out[i - 1].fScore);
+	// the best of them when there is less room; none without any, or a guess, or time enough to write it
+	InkReaderWord two[2];
+	EXPECT(WordsLikeInk(model, words, chances.data(), frames, columns, hints, 6, two, 2) == 2 && strcmp(two[0].fText, out[0].fText) == 0 && strcmp(two[1].fText, out[1].fText) == 0);
+	EXPECT(WordsLikeInk(model, words, chances.data(), frames, columns, hints, 6, out, 0) == 0);
+	EXPECT(WordsLikeInk(model, words, chances.data(), frames, columns, hints, 0, out, 8) == 0);
+	EXPECT(WordsLikeInk(model, words, chances.data(), 2, columns, hints + 1, 1, out, 8) == 0);
+	// more and longer guesses than there is room for
+	const std::string longest(71, 'o'), longer(200, 'o');
+	std::vector<InkReaderHint> many(40, { longest.c_str(), 0 });
+	many[3].fText = longer.c_str();
+	EXPECT(WordsLikeInk(model, words, chances.data(), frames, columns, many.data(), 40, out, 8) == 0);
+	FreeInkReaderWords(words);
+	FreeInkReaderModel(model);
+}
+
+
 // "205" or "20s", as the last stroke may be either: a decade
 static void
 TestDecade()
@@ -316,6 +396,7 @@ main(int argc, char** argv)
 	EXPECT(!WordsLoad(std::string(68, 'o') + "\n\t1\n") && !WordsLoad(std::string(5000, 'o') + "\n\t1\n"));
 
 	TestDecade();
+	TestWordsLike();
 	TestLearning(tiny);
 	FreeInkReaderModel(model);
 	printf(failures == 0 ? "test_InkReader: all passed\n" : "test_InkReader: FAILED\n");

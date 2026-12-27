@@ -1,5 +1,5 @@
 SetUserConfig('inkReaderOn, true); if @SPACE@ >= 0 then begin SetUserConfig('letterSpaceCursiveOption, @SPACE@); ReadCursiveOptions(); end; Print("join: letter space " & GetUserConfig('letterSpaceCursiveOption));
-          local seen := app.seen, told := 0, turns := 0, out := MakeBinary(128, 'seen), again, start;
+          local seen := {class: 'BinCFunction, code: app.on.code, numArgs: 2, offset: @Seen@}, told := 0, turns := 0, out := MakeBinary(128, 'seen), again, start;
           again := func() begin
             try
               begin

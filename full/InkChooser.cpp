@@ -17,6 +17,12 @@ const double	kSureNumber		= 150;		// a number of this score or less, when the re
 const double	kCertainOther	= 2;		// one of score 0, when it is under e to this
 const size_t	kAgreedLength	= 5;		// a word this long that both have first
 
+const double	kUnlike			= 40;		// what a distance of 1 from the ink costs a guess: 20 to 60 do as well
+const long		kMostLike		= 3;		// words like the guesses that neither has
+constexpr long		kNear[2]		= { 10, 5 };	// ... like how many of each one's guesses
+const double	kOfASlip[2]		= { 200, 4 };	// ... and what is a slip further off, under its best
+const double	kLeftAsInk		= 900;		// Rosetta's best at this score or more is no word
+
 // What each fact is worth, in the order of Value's.  Being further under a reader's best must cost
 // something at any length: a length's part of it (the last line) is less than the cost itself
 static const double	kWorth[] =
@@ -146,77 +152,185 @@ Stands(const Candidate& rosettas, const Candidate* ours)
 }
 
 
-const char*
-ChooseInkGuess(const InkGuess* rosettas, long rosettaCount, const InkGuess* ours, long ourCount,
-			   const char* other, InkWordChance chance, void* context)
+// The guess without the marks around it, small but for the capital that all are drawn with
+static void
+WordOf(const char* text, bool capital, char* word)
 {
-	Candidate all[2 * kMostGuesses + 1];
-	long count = 0, best[2] = { -1, -1 };		// each one's best
-	const InkGuess* lists[2] = { rosettas, ours };
-	const long counts[2] = { rosettaCount, ourCount };
-	for (int whose = 0; whose < 2; whose++)
-		for (long i = 0; i < counts[whose] && i < kMostGuesses; i++)
-		{
-			count = Add(all, count, lists[whose][i].fText, whose, lists[whose][i].fScore);
-			for (long j = 0; best[whose] < 0 && j < count; j++)
-				if (all[j].fHas[whose])
-					best[whose] = j;
-		}
-	count = Add(all, count, other, -1, 0);
-	if (count == 0)
-		return nullptr;
-	if (best[0] >= 0 && Stands(all[best[0]], best[1] >= 0 ? &all[best[1]] : nullptr))
-		return all[best[0]].fText;
+	while (IsMark(*text))
+		text++;
+	size_t n = strlen(text);
+	while (n > 0 && IsMark(text[n - 1]))
+		n--;
+	for (size_t i = 0; i < n; i++)
+		word[i] = text[i] >= 'A' && text[i] <= 'Z' ? (char) (text[i] + 'a' - 'A') : text[i];
+	word[n] = 0;
+	if (capital && word[0] >= 'a' && word[0] <= 'z')
+		word[0] = (char) (word[0] + 'A' - 'a');
+}
 
-	// each one's best score, and how far before the next word's
-	const double first[2] = { best[0] >= 0 ? all[best[0]].fScore[0] : 900, best[1] >= 0 ? all[best[1]].fScore[1] : 0 };
-	double ahead[2] = { 600, 12 };
+
+// All that is weighed
+struct Choice
+{
+	Candidate	fAll[2 * kMostGuesses + 1 + kMostLike];
+	double		fValues[2 * kMostGuesses + 1 + kMostLike];
+	long		fCount;
+	long		fBest[2];			// each one's best, or -1;
+	double		fFirst[2];			// its score;
+	double		fAhead[2];			// and how far before the next word's
+
+	double		Value(long i, InkWordChance chance, void* context) const;
+	long		AddLike(const InkGuess* const* lists, const long* counts, InkWordsLike like, void* context);
+	long		MoreLikeTheInk(long best, const InkGuess* const* lists, const long* counts, InkWordChance chance,
+							   InkWordDistance distance, InkWordsLike like, void* context);
+};
+
+
+double
+Choice::Value(long i, InkWordChance chance, void* context) const
+{
+	const Candidate& c = fAll[i];
+	const double length = (double) strlen(c.fKey), tenth = fmin(length, 10) / 10;
+	const bool rosettasBest = i == fBest[0], oursBest = i == fBest[1];
+	const double under = c.fHas[0] ? fmin((c.fScore[0] - fFirst[0]) / 100, 6) : 6;
+	const double ourUnder = c.fHas[1] ? fmin(fFirst[1] - c.fScore[1], 12) : 12;
+	const bool word = IsAll(c.fKey, IsLetter), number = IsAll(c.fKey, IsDigit);
+	const bool mixed = !number && strpbrk(c.fKey, "0123456789") != nullptr;
+	bool listed = false;
+	const double likely = word ? (chance(context, c.fText, &listed) + 20) / 5 : 0;
+	const double facts[] =
+	{
+		(double) c.fHas[0], (double) c.fHas[1],
+		(double) rosettasBest, (double) oursBest, (double) (rosettasBest && oursBest),
+		under, ourUnder / 2,
+		rosettasBest ? fmin(fFirst[0], 900) / 300 : 0, oursBest ? fmax(fFirst[1], -15) / 5 : 0, oursBest ? fmax(fFirst[1] / length, -4) : 0,
+		rosettasBest ? fmin(fAhead[0], 600) / 200 : 0, oursBest ? fmin(fAhead[1], 12) / 4 : 0,
+		likely, (double) listed,
+		(double) number, (double) mixed, (double) !(word || number || mixed),
+		(double) (number && c.fHas[0]), (double) (number && c.fHas[1]),
+		(double) (length == 1), (double) (length == 2 && oursBest), (double) (length == 2 && rosettasBest),
+		rosettasBest ? likely : 0, oursBest ? likely : 0,
+		under * tenth, ourUnder * tenth / 2
+	};
+	static_assert(sizeof(facts) == sizeof(kWorth), "a worth for each fact");
+	double value = 0;
+	for (long j = 0; j < kFacts; j++)
+		value += kWorth[j] * facts[j];
+	return value;
+}
+
+
+// Words like the guesses put after them ==> how many there are now
+long
+Choice::AddLike(const InkGuess* const* lists, const long* counts, InkWordsLike like, void* context)
+{
+	for (int whose = 0; whose < 2; whose++)
+	{
+		// (a ? or ! passes for a letter: "crocodile?" is as like "crocodiles")
+		const char* text = lists[whose][0].fText;
+		if (text[0] != 0 && strchr("?!", text[strlen(text) - 1]) != nullptr)
+			return fCount;
+	}
+	InkGuess near[kNear[0] + kNear[1]], more[kMostLike];
+	long n = 0;
+	for (int whose = 0; whose < 2; whose++)
+		for (long i = 0; i < counts[whose] && i < kNear[whose]; i++)
+			if (whose == 1 || lists[0][i].fScore < kLeftAsInk)
+				near[n++] = { lists[whose][i].fText, fabs(lists[whose][i].fScore - lists[whose][0].fScore) / kOfASlip[whose] };
+	const long found = like(context, near, n, more, kMostLike);
+	for (long i = 0; i < found; i++)
+		fCount = Add(fAll, fCount, more[i].fText, 1, more[i].fScore);
+	return fCount;
+}
+
+
+// The guess to take in place of the best for being more like the ink, or the best
+long
+Choice::MoreLikeTheInk(long best, const InkGuess* const* lists, const long* counts, InkWordChance chance,
+					   InkWordDistance distance, InkWordsLike like, void* context)
+{
+	const char* start = fAll[best].fText;
+	while (IsMark(*start))
+		start++;
+	const bool capital = *start >= 'A' && *start <= 'Z';
+	char bests[kLongestGuess], word[kLongestGuess];
+	WordOf(fAll[best].fText, capital, bests);
+	const double far = distance(context, bests, INFINITY);
+	if (!(far >= 0))
+		return best;
+	if (like != nullptr && fBest[0] >= 0 && fBest[1] >= 0 && fBest[0] != fBest[1])
+		for (long i = fCount, count = AddLike(lists, counts, like, context); i < count; i++)
+			fValues[i] = Value(i, chance, context);
+	long chosen = best;
+	double most = 0;
+	for (long i = 0; i < fCount; i++)
+	{
+		const double under = fValues[best] - fValues[i];
+		const double farthest = far - (under + most) / kUnlike;		// that it may be, to be taken
+		if (farthest <= 0 || strpbrk(fAll[i].fKey, "0123456789") != nullptr)
+			continue;							// (a "9" may be more like a "g" than the writer's own: "ho9ht")
+		WordOf(fAll[i].fText, capital, word);
+		if (strcmp(word, bests) == 0)
+			continue;
+		const double its = distance(context, word, farthest + 1e-6), gain = kUnlike * (far - its) - under;
+		if (its >= 0 && gain > most)
+		{
+			most = gain;
+			chosen = i;
+		}
+	}
+	return chosen;
+}
+
+
+const char*
+ChooseInkGuess(const InkGuess* rosettas, long rosettaCount, const InkGuess* ours, long ourCount, const char* other,
+			   InkWordChance chance, void* context, InkWordDistance distance, InkWordsLike like)
+{
+	Choice c = {};
+	Candidate* const all = c.fAll;
+	const InkGuess* const lists[2] = { rosettas, ours };
+	const long counts[2] = { rosettaCount < kMostGuesses ? rosettaCount : kMostGuesses, ourCount < kMostGuesses ? ourCount : kMostGuesses };
+	for (int whose = 0; whose < 2; whose++)
+	{
+		c.fBest[whose] = -1;
+		for (long i = 0; i < counts[whose]; i++)
+		{
+			c.fCount = Add(all, c.fCount, lists[whose][i].fText, whose, lists[whose][i].fScore);
+			for (long j = 0; c.fBest[whose] < 0 && j < c.fCount; j++)
+				if (all[j].fHas[whose])
+					c.fBest[whose] = j;
+		}
+	}
+	c.fCount = Add(all, c.fCount, other, -1, 0);
+	if (c.fCount == 0)
+		return nullptr;
+	const long best = c.fBest[0], oursBest = c.fBest[1];
+	if (best >= 0 && Stands(all[best], oursBest >= 0 ? &all[oursBest] : nullptr))
+		return all[best].fText;
+
+	c.fFirst[0] = best >= 0 ? all[best].fScore[0] : kLeftAsInk;
+	c.fFirst[1] = oursBest >= 0 ? all[oursBest].fScore[1] : 0;
+	c.fAhead[0] = 600;
+	c.fAhead[1] = 12;
 	bool some[2] = { false, false };
-	for (long i = 0; i < count; i++)
+	for (long i = 0; i < c.fCount; i++)
 		for (int whose = 0; whose < 2; whose++)
-			if (all[i].fHas[whose] && i != best[whose])
+			if (all[i].fHas[whose] && i != c.fBest[whose])
 			{
-				const double far = whose == 0 ? all[i].fScore[0] - first[0] : first[1] - all[i].fScore[1];
-				ahead[whose] = some[whose] ? fmin(ahead[whose], far) : far;
+				const double far = whose == 0 ? all[i].fScore[0] - c.fFirst[0] : c.fFirst[1] - all[i].fScore[1];
+				c.fAhead[whose] = some[whose] ? fmin(c.fAhead[whose], far) : far;
 				some[whose] = true;
 			}
 
 	long chosen = 0;
-	double most = 0;
-	for (long i = 0; i < count; i++)
+	for (long i = 0; i < c.fCount; i++)
 	{
-		const Candidate& c = all[i];
-		const double length = (double) strlen(c.fKey), tenth = fmin(length, 10) / 10;
-		const bool rosettasBest = i == best[0], oursBest = i == best[1];
-		const double under = c.fHas[0] ? fmin((c.fScore[0] - first[0]) / 100, 6) : 6;
-		const double ourUnder = c.fHas[1] ? fmin(first[1] - c.fScore[1], 12) : 12;
-		const bool word = IsAll(c.fKey, IsLetter), number = IsAll(c.fKey, IsDigit);
-		const bool mixed = !number && strpbrk(c.fKey, "0123456789") != nullptr;
-		bool listed = false;
-		const double likely = word ? (chance(context, c.fText, &listed) + 20) / 5 : 0;
-		const double facts[] =
-		{
-			(double) c.fHas[0], (double) c.fHas[1],
-			(double) rosettasBest, (double) oursBest, (double) (rosettasBest && oursBest),
-			under, ourUnder / 2,
-			rosettasBest ? fmin(first[0], 900) / 300 : 0, oursBest ? fmax(first[1], -15) / 5 : 0, oursBest ? fmax(first[1] / length, -4) : 0,
-			rosettasBest ? fmin(ahead[0], 600) / 200 : 0, oursBest ? fmin(ahead[1], 12) / 4 : 0,
-			likely, (double) listed,
-			(double) number, (double) mixed, (double) !(word || number || mixed),
-			(double) (number && c.fHas[0]), (double) (number && c.fHas[1]),
-			(double) (length == 1), (double) (length == 2 && oursBest), (double) (length == 2 && rosettasBest),
-			rosettasBest ? likely : 0, oursBest ? likely : 0,
-			under * tenth, ourUnder * tenth / 2
-		};
-		static_assert(sizeof(facts) == sizeof(kWorth), "a worth for each fact");
-		double value = 0;
-		for (long j = 0; j < kFacts; j++)
-			value += kWorth[j] * facts[j];
-		if (i == 0 || value > most)
-		{
-			most = value;
+		c.fValues[i] = c.Value(i, chance, context);
+		if (c.fValues[i] > c.fValues[chosen])
 			chosen = i;
-		}
 	}
+	if (distance != nullptr && best >= 0 && c.fFirst[0] < kLeftAsInk && strpbrk(all[best].fText, "0123456789") == nullptr)
+		chosen = c.MoreLikeTheInk(chosen, lists, counts, chance, distance, like, context);
 	return all[chosen].fText;
 }

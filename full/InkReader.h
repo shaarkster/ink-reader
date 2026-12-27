@@ -57,6 +57,22 @@ float*			InkLetterChances(const InkReaderModel* model, const InkReaderPoint* poi
 // the likeliest first.  Without words, letter by letter.
 long			ReadInk(const InkReaderModel* model, const InkReaderWords* words, const InkReaderPoint* points,
 						const long* counts, long strokes, InkReaderWord* out, long room);
+// The same from InkLetterChances, for who wants those as well
+long			ReadInkChances(const InkReaderModel* model, const InkReaderWords* words, const float* chances,
+							   long frames, long columns, InkReaderWord* out, long room);
+
+// Listed words like other guesses of the same ink, for when none of those may be right
+// ("work", read as "wak" and "cook").  Each guess has how far off it is already, in slips: a
+// letter more, less or another, half of one for a letter written much alike.
+struct InkReaderHint
+{
+	const char*	fText;
+	float		fFar;
+};
+// ==> how many words within two slips of a hint, in small letters and none of them a
+// hint, the best first; their scores are as ReadInk's, less a slip's e^-1 each
+long			WordsLikeInk(const InkReaderModel* model, const InkReaderWords* words, const float* chances,
+							 long frames, long columns, const InkReaderHint* hints, long count, InkReaderWord* out, long room);
 
 // Learning a writer's hand.
 // Only the network's last layer moves, a few small steps for each word, from

@@ -59,7 +59,8 @@ class Package(unittest.TestCase):
         head, part = unpack(data)
         self.assertEqual((head['name'], head['version'], head['size']), ('InkReader:cmrichmond', 1, len(data)))
         form = part[S('theForm')]
-        self.assertEqual([form[S(n)][S('offset')] for n in ('on', 'off', 'seen')], [4, 8, 12])
+        self.assertEqual([form[S(n)][S('offset')] for n in ('on', 'off', 'keep')], [4, 8, 16])
+        self.assertNotIn(S('seen'), form)       # (the last words are kept in a trial alone)
         self.assertEqual((form[S('on')][S('code')].data, form[S('network')].data), (b'code', b'network'))
         for end in build.ENDS:
             self.assertGreater(len(make(test=10, end=end, space=5)), len(data))

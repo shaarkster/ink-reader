@@ -1,6 +1,7 @@
 // Which guess to believe (InkChooser.h): made-up guesses whose answer is plain, and odd ones that must do no harm.
 #include "InkChooser.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <string>
@@ -82,6 +83,51 @@ main()
 	gAsked = 0;
 	Choose({ { "1980", 100 }, { "?", 200 }, { "4th", 300 } }, { { "60\xa1", 1 } });
 	EXPECT(gAsked == 0);
+
+	// drawn in the writer's letters: a close guess more like the ink is taken, a far one or one that cannot be drawn is not
+	const std::vector<InkGuess> close[2] = { { { "Come.", 100 }, { "Cane", 130 } }, { { "come", 1 }, { "cane", 0.5 }, { "c'e", 0.2 } } };
+	auto drawn = [&](InkWordDistance distance) { return std::string(ChooseInkGuess(close[0].data(), 2, close[1].data(), 3, nullptr, Chance, &gAsked, distance)); };
+	const std::string before = drawn(nullptr);
+	EXPECT(before == "Come.");
+	EXPECT(drawn([](void*, const char* s, double) { EXPECT(strcmp(s, "C'e") == 0 || s[0] == 'C'); return strcmp(s, "Cane") == 0 ? 0.1 : s[1] == '\'' ? -1 : 0.6; }) == "Cane");
+	EXPECT(drawn([](void*, const char* s, double) { return strcmp(s, "Cane") == 0 ? 0.199 : 0.2; }) == before);
+	EXPECT(drawn([](void*, const char*, double) { return -1.; }) == before);
+	EXPECT(drawn([](void*, const char* s, double) { return strcmp(s, "Come") == 0 ? -1. : 0.; }) == before);
+	EXPECT(drawn([](void*, const char*, double) { return (double) NAN; }) == before);
+	// nor one with a digit in it, however like the ink
+	const InkGuess hoght[] = { { "hoght", 46 }, { "ho9ht", 61 }, { "noght", 76 } };
+	EXPECT(strcmp(ChooseInkGuess(hoght, 3, nullptr, 0, nullptr, Chance, &gAsked, [](void*, const char* s, double) { return strchr(s, '9') != nullptr ? 0.01 : 0.4; }), "ho9ht") != 0);
+
+	// more words like the guesses: only when the two differ, none asks (a ? or !), and the best can be drawn
+	static long likes;
+	static const char* more;
+	likes = 0;
+	const InkWordsLike like = [](void*, const InkGuess* near, long count, InkGuess* out, long room)
+	{
+		likes++;
+		EXPECT(count == 3 && room == 3 && near[0].fScore == 0 && near[1].fScore == 0.5 && near[2].fScore == 0 && strcmp(near[2].fText, "cook") == 0);
+		out[0] = { more, -6 };
+		return 1L;
+	};
+	auto likely = [&](const char* first, const char* ours, InkWordDistance distance)
+	{
+		const InkGuess r[] = { { first, 200 }, { "wwk", 300 } }, o[] = { { ours, -4 } };
+		return std::string(ChooseInkGuess(r, 2, o, 1, nullptr, Chance, &gAsked, distance, like));
+	};
+	const InkWordDistance work = [](void*, const char* s, double) { return strcmp(s, "work") == 0 ? 0.05 : 0.6; };
+	more = "work";
+	EXPECT(likely("wak", "cook", work) == "work" && likes == 1);
+	EXPECT(likely("wak", "cook", [](void*, const char*, double) { return 0.3; }) != "work" && likes == 2);		// no more like the ink
+	EXPECT(likely("wak", "cook", [](void*, const char*, double) { return -1.; }) != "work" && likes == 2);
+	EXPECT(likely("wak", "cook", nullptr) != "work" && likely("cook", "Cook", work) != "work" && likes == 2);
+	EXPECT(likely("wak?", "cook", work) != "work" && likely("wak", "cook!", work) != "work" && likes == 2);
+	more = "cook";																	// one they have already
+	EXPECT(likely("wak", "cook", work) == likely("wak", "cook", nullptr));
+
+	// not asked where Rosetta has a number, or no word
+	auto never = [](void*, const char*, double) { EXPECT(!"asked"); return 0.; };
+	for (const InkGuess& g : { InkGuess { "4th", 200 }, InkGuess { "come", 900 } })
+		ChooseInkGuess(&g, 1, close[1].data(), 3, nullptr, Chance, &gAsked, never);
 
 	if (failures == 0)
 		printf("all passed\n");

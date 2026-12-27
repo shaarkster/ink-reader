@@ -6,6 +6,7 @@
 */
 
 #include "InkReader.h"
+#include "InkInside.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -19,8 +20,10 @@
 #include <unistd.h>
 #endif
 
+using namespace InkInside;
+
 const double	kPointsPerHeight	= 20;		// the ink's moves are a twentieth of its height
-const long		kInputs				= 3;
+const long		kInputs				= kInkMoveParts;
 const long		kBeam				= 32;
 const double	kLeastChance		= -10;		// a letter less likely than this at a move is not followed
 const double	kUnlistedCost		= 4;		// a letter of what is no listed word
@@ -52,8 +55,8 @@ struct InkReaderModel
 	The network
 ------------------------------------------------------------------------*/
 
-static uint32_t
-Long(const uint8_t* p)
+uint32_t
+InkInside::Long(const uint8_t* p)
 {
 	return (uint32_t) p[0] << 24 | (uint32_t) p[1] << 16 | (uint32_t) p[2] << 8 | p[3];
 }
@@ -160,12 +163,16 @@ RunLayer(const float* weights, const float* in, long inputs, long hidden, long f
 }
 
 
-// The ink as the moves the network reads: its height is made 1, each
-// stroke is cut into steps of a twentieth of that, and a move is how far
-// right, how far down, and whether it starts a stroke.  nil when there is
-// none, or more than a word could have.
-static float*
-InkMoves(const InkReaderPoint* points, const long* counts, long strokes, long* outFrames)
+// (hypot minds numbers of any size, and takes far longer: these are parts of a word's height)
+static inline double
+Far(double right, double down)
+{
+	return sqrt(right * right + down * down);
+}
+
+
+float*
+InkInside::InkMoves(const InkReaderPoint* points, const long* counts, long strokes, long* outFrames)
 {
 	long total = 0;
 	for (long s = 0; s < strokes; s++)
@@ -201,7 +208,7 @@ InkMoves(const InkReaderPoint* points, const long* counts, long strokes, long* o
 				continue;
 			double length = 0;
 			for (long i = 1; i < counts[s]; i++)
-				length += hypot((p[i].fX - p[i - 1].fX) / height, (p[i].fY - p[i - 1].fY) / height);
+				length += Far((p[i].fX - p[i - 1].fX) / height, (p[i].fY - p[i - 1].fY) / height);
 			if (length * kPointsPerHeight > kMostFrames)
 				return nullptr;		// (in the first pass, so nothing is made yet)
 			const long steps = length > 0 ? std::max(2L, (long) ceil(length * kPointsPerHeight)) : 1;
@@ -213,7 +220,7 @@ InkMoves(const InkReaderPoint* points, const long* counts, long strokes, long* o
 			long at = 0;			// the point before the step
 			double before = 0, after = 0;	// how far along the stroke it and the next are
 			if (counts[s] > 1)
-				after = hypot((p[1].fX - p[0].fX) / height, (p[1].fY - p[0].fY) / height);
+				after = Far((p[1].fX - p[0].fX) / height, (p[1].fY - p[0].fY) / height);
 			for (long k = 0; k < steps; k++, n++)
 			{
 				const double along = steps > 1 ? (k == steps - 1 ? length : k * (length / (steps - 1))) : 0;
@@ -221,7 +228,7 @@ InkMoves(const InkReaderPoint* points, const long* counts, long strokes, long* o
 				{
 					at++;
 					before = after;
-					after += hypot((p[at + 1].fX - p[at].fX) / height, (p[at + 1].fY - p[at].fY) / height);
+					after += Far((p[at + 1].fX - p[at].fX) / height, (p[at + 1].fY - p[at].fY) / height);
 				}
 				double x = (p[at].fX - x0) / height, y = (p[at].fY - top) / height;
 				if (after > before)
@@ -490,13 +497,12 @@ ForgetInkWords(InkReaderModel* model)
 
 
 // The file: "NINL", its version (1), the network's own sum, how many words
-// were learnt, how many weights, the weights, and the sum of all that; numbers
-// big-endian, a sum FNV-1a's of 64 bits.
+// were learnt, how many weights, the weights, and the sum of all that.
 
 const size_t	kLearntHead		= 28;
 
-static uint64_t
-Sum(const uint8_t* p, size_t n, uint64_t sum = 0xcbf29ce484222325u)
+uint64_t
+InkInside::Sum(const uint8_t* p, size_t n, uint64_t sum)
 {
 	for (; n > 0; n--)
 		sum = (sum ^ *p++) * 0x100000001b3u;
@@ -504,19 +510,53 @@ Sum(const uint8_t* p, size_t n, uint64_t sum = 0xcbf29ce484222325u)
 }
 
 
-static void
-PutLong(uint8_t* p, uint32_t v)
+void
+InkInside::PutLong(uint8_t* p, uint32_t v)
 {
 	for (int i = 0; i < 4; i++)
 		p[i] = (uint8_t) (v >> (24 - 8 * i));
 }
 
 
-static void
-PutSum(uint8_t* p, uint64_t v)
+void
+InkInside::PutSum(uint8_t* p, uint64_t v)
 {
 	PutLong(p, (uint32_t) (v >> 32));
 	PutLong(p + 4, (uint32_t) v);
+}
+
+
+bool
+InkInside::SaveInkFile(const char* path, const uint8_t* bytes, size_t size)
+{
+	char fresh[4096];
+	const int length = path != nullptr ? snprintf(fresh, sizeof(fresh), "%s.new", path) : 0;
+	if (length <= 0 || (size_t) length >= sizeof(fresh))
+		return false;
+	// (written beside it and put in its place, so that there is always a whole one)
+#if defined(__unix__) || defined(__APPLE__)
+	remove(fresh);
+	const int fd = open(fresh, O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR);
+	FILE* f = fd >= 0 ? fdopen(fd, "wb") : nullptr;
+	if (fd >= 0 && f == nullptr)
+		close(fd);
+#else
+	FILE* f = fopen(fresh, "wb");
+#endif
+	bool ok = f != nullptr && fwrite(bytes, 1, size, f) == size && fflush(f) == 0;
+#if defined(__unix__) || defined(__APPLE__)
+	ok = ok && fsync(fileno(f)) == 0;
+#endif
+	if (f != nullptr)
+		ok = fclose(f) == 0 && ok;
+#ifdef _WIN32
+	if (ok)
+		remove(path);			// (its rename does not replace)
+#endif
+	ok = ok && rename(fresh, path) == 0;
+	if (!ok && f != nullptr)
+		remove(fresh);
+	return ok;
 }
 
 
@@ -541,9 +581,7 @@ bool
 SaveInkWords(const InkReaderModel* model, const char* path)
 {
 	const size_t count = model->fCount - model->fLast, size = kLearntHead + 4 * count + 8;
-	char fresh[4096];
-	const int length = snprintf(fresh, sizeof(fresh), "%s.new", path);
-	uint8_t* bytes = length > 0 && (size_t) length < sizeof(fresh) ? (uint8_t*) malloc(size) : nullptr;
+	uint8_t* bytes = (uint8_t*) malloc(size);
 	if (bytes == nullptr)
 		return false;
 	memcpy(bytes, "NINL", 4);
@@ -559,30 +597,8 @@ SaveInkWords(const InkReaderModel* model, const char* path)
 		PutLong(bytes + kLearntHead + 4 * i, bits);
 	}
 	PutSum(bytes + size - 8, Sum(bytes, size - 8));
-	// (written beside it and put in its place, so that there is always a whole one)
-#if defined(__unix__) || defined(__APPLE__)
-	remove(fresh);
-	const int fd = open(fresh, O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR);
-	FILE* f = fd >= 0 ? fdopen(fd, "wb") : nullptr;
-	if (fd >= 0 && f == nullptr)
-		close(fd);
-#else
-	FILE* f = fopen(fresh, "wb");
-#endif
-	bool ok = f != nullptr && fwrite(bytes, 1, size, f) == size && fflush(f) == 0;
-#if defined(__unix__) || defined(__APPLE__)
-	ok = ok && fsync(fileno(f)) == 0;
-#endif
-	if (f != nullptr)
-		ok = fclose(f) == 0 && ok;
+	const bool ok = SaveInkFile(path, bytes, size);
 	free(bytes);
-#ifdef _WIN32
-	if (ok)
-		remove(path);			// (its rename does not replace)
-#endif
-	ok = ok && rename(fresh, path) == 0;
-	if (!ok && f != nullptr)
-		remove(fresh);
 	return ok;
 }
 
@@ -858,11 +874,18 @@ ReadInk(const InkReaderModel* model, const InkReaderWords* words, const InkReade
 {
 	long frames, columns;
 	float* chances = InkLetterChances(model, points, counts, strokes, &frames, &columns);
-	if (chances == nullptr || room < 1)
-	{
-		free(chances);
+	const long found = chances != nullptr ? ReadInkChances(model, words, chances, frames, columns, out, room) : 0;
+	free(chances);
+	return found;
+}
+
+
+long
+ReadInkChances(const InkReaderModel* model, const InkReaderWords* words, const float* chances, long frames, long columns,
+			   InkReaderWord* out, long room)
+{
+	if (room < 1)
 		return 0;
-	}
 
 	if (words == nullptr)
 	{
@@ -880,7 +903,6 @@ ReadInk(const InkReaderModel* model, const InkReaderWords* words, const InkReade
 		}
 		out[0].fText[n] = 0;
 		out[0].fScore = score;
-		free(chances);
 		return n > 0;
 	}
 
@@ -984,6 +1006,215 @@ ReadInk(const InkReaderModel* model, const InkReaderWords* words, const InkReade
 	}
 	free(search);
 	free(beam);
-	free(chances);
+	return found;
+}
+
+
+/*------------------------------------------------------------------------
+	Listed words like other guesses
+------------------------------------------------------------------------*/
+
+const long		kMostHints		= 16;
+const float		kMostSlips		= 2;
+const float		kTooFar			= 99;
+const double	kFaintest		= 1e-9;		// no letter is less likely than this
+
+const char		kAlike[]		= "aouaceceolilrvrnunuvvynhhbftijgyqgmnwuosszl1i1o0s5z2g9b6t7";	// pairs written much alike
+
+
+// The words' tree walked, no further than the hints allow.  The chance of a beginning of a
+// word is carried on from the one a letter shorter, and worked out only on the way to a word
+// that is near enough.
+struct Walk
+{
+	const WordNode*			fNodes;
+	long					fFrames, fHints;
+	const InkReaderHint*	fHint;
+	char					fTexts[kMostHints][kInkReaderMaxLength];	// small, without the marks around them
+	long					fLengths[kMostHints];
+	double*					fLetters;			// for each move: no letter, then a character of fRow each, the likeliest 1
+	long					fRow[128];			// 0 for none
+	long					fColumns;
+	double					fMost;				// what the likeliest of each move come to
+	double*					fBeginnings;		// for each length and move: ending in no letter, and in its last
+	long					fDone;				// lengths worked out
+	long					fDeepest;
+	char					fText[kInkReaderMaxLength];
+	uint8_t					fHalf[128][256];	// 1 for letters written much alike
+	// for each length: the hints still near enough, and how far each beginning of theirs is
+	// (only of two letters more or less: further ones are too far)
+	long					fNear[kInkReaderMaxLength];
+	uint8_t					fWho[kInkReaderMaxLength][kMostHints];
+	float					fSlips[kInkReaderMaxLength][kMostHints][kInkReaderMaxLength + 1];
+	InkReaderWord*			fOut;
+	long					fRoom, fFound;
+
+	double*	At(long length) const	{ return fBeginnings + 2 * length * fFrames; }
+
+	// The chance of the first `length` letters
+	void	Work(long length)
+	{
+		const double* before = At(length - 1);
+		double* now = At(length);
+		const long letter = fRow[(unsigned char) fText[length - 1]];
+		const bool twice = length > 1 && fText[length - 1] == fText[length - 2];
+		double blank = 0, last = 0;
+		for (long t = 0; t < fFrames; t++)
+		{
+			const double* row = fLetters + t * fColumns;
+			const double from = t == 0 ? (double) (length == 1) : before[2 * t - 2] + (twice ? 0 : before[2 * t - 1]);
+			const double held = blank + last;
+			last = (last + from) * row[letter];
+			blank = held * row[0];
+			now[2 * t] = blank;
+			now[2 * t + 1] = last;
+		}
+	}
+
+	void	Word(long length, float slips, float bonus)
+	{
+		for (long i = 0; i < fHints; i++)
+			if (strcmp(fTexts[i], fText) == 0)
+				return;
+		for (; fDone < length; fDone++)
+			Work(fDone + 1);
+		const double* end = At(length) + 2 * (fFrames - 1);
+		const double chance = end[0] + end[1];
+		if (!(chance > 0))
+			return;
+		const double score = log(chance) + fMost + bonus - slips;
+		long at = fFound;
+		while (at > 0 && score > fOut[at - 1].fScore)
+			at--;
+		if (at == fRoom)
+			return;
+		if (fFound < fRoom)
+			fFound++;
+		memmove(fOut + at + 1, fOut + at, (size_t) (fFound - 1 - at) * sizeof(InkReaderWord));
+		strcpy(fOut[at].fText, fText);
+		fOut[at].fScore = score;
+	}
+
+	// The words that go on from the node, `length` letters down
+	void	From(long node, long length)
+	{
+		if (length == fDeepest)
+			return;
+		for (long c = fNodes[node].fChild; c != 0; c = fNodes[c].fNext)
+		{
+			const char letter = fNodes[c].fLetter;
+			if (fRow[(unsigned char) letter] == 0)
+				continue;
+			const uint8_t* half = fHalf[(unsigned char) letter];
+			const long now = length + 1;
+			float whole = kTooFar;				// the word so far
+			long near = 0;
+			for (long k = 0; k < fNear[length]; k++)
+			{
+				const long who = fWho[length][k], n = fLengths[who];
+				const float* above = fSlips[length][who];
+				float* row = fSlips[now][who];
+				const long from = std::max(now - (long) kMostSlips, 0L), to = std::min(now + (long) kMostSlips, n);
+				float least = kTooFar;
+				for (long j = from; j <= to; j++)
+				{
+					float slips = above[j] + 1;
+					if (j > 0)
+					{
+						const char its = fTexts[who][j - 1];
+						slips = std::min(slips, above[j - 1] + (its == letter ? 0 : half[(unsigned char) its] ? 0.5f : 1));
+						if (j > from)
+							slips = std::min(slips, row[j - 1] + 1);
+					}
+					row[j] = slips;
+					least = std::min(least, slips);
+				}
+				if (least > kMostSlips)
+					continue;
+				row[to + 1] = kTooFar;			// (the next length looks there)
+				if (to == n)
+					whole = std::min(whole, row[n]);
+				fWho[now][near++] = (uint8_t) who;
+			}
+			if (near == 0)
+				continue;
+			fNear[now] = near;
+			fText[length] = letter;
+			fText[length + 1] = 0;
+			fDone = std::min(fDone, length);
+			if (fNodes[c].fEnds && whole <= kMostSlips)
+				Word(length + 1, whole, fNodes[c].fBonus);
+			From(c, length + 1);
+		}
+	}
+};
+
+
+long
+WordsLikeInk(const InkReaderModel* model, const InkReaderWords* words, const float* chances, long frames, long columns,
+			 const InkReaderHint* hints, long count, InkReaderWord* out, long room)
+{
+	Walk* walk = room > 0 && frames > 0 ? (Walk*) calloc(1, sizeof(Walk)) : nullptr;
+	if (walk == nullptr)
+		return 0;
+	walk->fNodes = words->fNodes;
+	walk->fOut = out;
+	walk->fRoom = room;
+	walk->fFrames = frames;
+	for (long i = 0; i < count && walk->fHints < kMostHints; i++)
+	{
+		const char* s = hints[i].fText;
+		s += strspn(s, ".,?!;:\"() ");
+		size_t n = strlen(s);
+		while (n > 0 && strchr(".,?!;:\"() ", s[n - 1]) != nullptr)
+			n--;
+		if (n == 0 || n >= (size_t) kInkReaderMaxLength || !(hints[i].fFar <= kMostSlips))
+			continue;
+		const long h = walk->fHints++;
+		for (size_t j = 0; j < n; j++)
+			walk->fTexts[h][j] = s[j] >= 'A' && s[j] <= 'Z' ? (char) (s[j] + 'a' - 'A') : s[j];
+		walk->fLengths[h] = (long) n;
+		for (size_t j = 0; j <= n; j++)
+			walk->fSlips[0][h][j] = hints[i].fFar + (float) j;
+		walk->fWho[0][h] = (uint8_t) h;
+		walk->fDeepest = std::max(walk->fDeepest, std::min((long) n + (long) kMostSlips, kInkReaderMaxLength - 1));
+	}
+
+	walk->fNear[0] = walk->fHints;
+	for (const char* p = kAlike; *p != 0; p += 2)
+		walk->fHalf[(int) p[0]][(int) p[1]] = walk->fHalf[(int) p[1]][(int) p[0]] = 1;
+
+	// a capital counts as its small letter
+	walk->fColumns = columns;
+	for (long i = 1; i < columns; i++)
+		walk->fRow[(unsigned char) model->fAlphabet[i - 1]] = i;
+	walk->fLetters = (double*) malloc((size_t) (frames * columns) * sizeof(double));
+	walk->fBeginnings = (double*) malloc((size_t) ((walk->fDeepest + 1) * frames * 2) * sizeof(double));
+	if (walk->fHints > 0 && walk->fLetters != nullptr && walk->fBeginnings != nullptr)
+	{
+		for (long t = 0; t < frames; t++)
+		{
+			const float* from = chances + t * columns;
+			double* row = walk->fLetters + t * columns;
+			const double most = *std::max_element(from, from + columns), faintest = kFaintest * exp(-most);
+			walk->fMost += most;
+			for (long i = 0; i < columns; i++)
+				row[i] = exp(from[i] - most);
+			for (int c = 'a'; c <= 'z'; c++)
+				if (walk->fRow[c] != 0 && walk->fRow[c + 'A' - 'a'] != 0)
+					row[walk->fRow[c]] += row[walk->fRow[c + 'A' - 'a']];
+			for (long i = 0; i < columns; i++)
+				row[i] = std::max(row[i], faintest);
+		}
+		memset(walk->fBeginnings, 0, (size_t) (2 * frames) * sizeof(double));
+		double none = 1;							// (nothing written yet)
+		for (long t = 0; t < frames; t++)
+			walk->fBeginnings[2 * t] = none *= walk->fLetters[t * columns];
+		walk->From(0, 0);
+	}
+	const long found = walk->fFound;
+	free(walk->fLetters);
+	free(walk->fBeginnings);
+	free(walk);
 	return found;
 }

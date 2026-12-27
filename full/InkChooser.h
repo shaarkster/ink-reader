@@ -27,11 +27,24 @@ struct InkGuess
 // as they are written, with their capitals and the marks around them.
 typedef double	(*InkWordChance)(void* context, const char* text, bool* listed);
 
+// How far the word's ink is from the text drawn in the writer's own letters; under 0
+// when it cannot be drawn; any number over `most` will do for one that is (InkLettersDistance)
+typedef double	(*InkWordDistance)(void* context, const char* text, double most);
+
+// Words like the `near` ones, each given with how many slips off it is already, that fit the
+// ink too (WordsLikeInk) ==> how many, the best first, scored as the reader's; their
+// texts last until the choice is made
+typedef long	(*InkWordsLike)(void* context, const InkGuess* near, long count, InkGuess* out, long room);
+
 // The guesses, best first, 16 of each at most ==> the one to believe, as one of them spells
 // it; nil when there is none.  `other`: a guess that neither may have, a
 // repaired word say, or nil.  Some of Rosetta's best stand unweighed: dates, times,
 // a mark alone, a number it is sure of when the reader is not, a long word both have first.
+// With `distance`, another guess is taken in place of the best when it is that much more like
+// the ink, and has no digit; not where Rosetta has a number, or leaves the word as ink.  With `like` too, the
+// three best words like the guesses are such others, when the two readers' best differ.
 const char*		ChooseInkGuess(const InkGuess* rosettas, long rosettaCount, const InkGuess* ours, long ourCount,
-							   const char* other, InkWordChance chance, void* context);
+							   const char* other, InkWordChance chance, void* context,
+							   InkWordDistance distance = nullptr, InkWordsLike like = nullptr);
 
 #endif	/* __INKCHOOSER_H */

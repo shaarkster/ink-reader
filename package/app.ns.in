@@ -7,7 +7,6 @@ ijCode := binary('nativeModule, "join.bin");
 ijNet := binary('network, "network.bin");
 ijOn := {class: 'BinCFunction, code: ijCode, numArgs: 1, offset: @Install@};
 ijOff := {class: 'BinCFunction, code: ijCode, numArgs: 1, offset: @Remove@};
-ijSeen := {class: 'BinCFunction, code: ijCode, numArgs: 2, offset: @Seen@};
 ijLog := {class: 'BinCFunction, code: ijCode, numArgs: 2, offset: @LogWords@};
 // Off until the writer switches it on; the choice is kept (inkReaderOn of the user configuration)
 ijInstall := func(partFrame)
@@ -46,8 +45,8 @@ ijDelete := func()
       if soup and not store:IsReadOnly() then begin soup:RemoveFromStoreXmit(nil); Print("join: log deleted " & (if store:GetSoup("InkReader:cmrichmond") then "no" else "yes")); end;
     end;
 // Never shown: what the icon, the page in the Prefs and the slip share
-ijBase := {viewClass: 74, viewFlags: 0, viewBounds: {left: 0, top: 0, right: 0, bottom: 0}, appSymbol: '|InkReader:cmrichmond|, noBackdrop: true,
-  on: ijOn, off: ijOff, seen: ijSeen, keep: ijLog, network: ijNet, pagePanel: ijPanel, page: nil, sendSlip: ijSend, sendView: nil, forget: ijDelete,
+ijBase := {@MINE@viewClass: 74, viewFlags: 0, viewBounds: {left: 0, top: 0, right: 0, bottom: 0}, appSymbol: '|InkReader:cmrichmond|, noBackdrop: true,
+  on: ijOn, off: ijOff, keep: ijLog, network: ijNet, pagePanel: ijPanel, page: nil, sendSlip: ijSend, sendView: nil, forget: ijDelete,
   kLogName: "InkReader:cmrichmond", kLogWords: 300, logTurn: 0, later: ijLater,
   // the words waiting go to the soup, which keeps the newest kLogWords
   MoveLog: func()
@@ -91,7 +90,7 @@ ijBase := {viewClass: 74, viewFlags: 0, viewBounds: {left: 0, top: 0, right: 0, 
     begin
       local f := if want then on else off, r := call f with (network);
       Print("join: turn " & (if want then "on " else "off ") & r);
-      return r >= 0;
+@GIVE@      return r >= 0;
     end,
   // the slip for sending misread words. The log stands still while it is open: what is written there is not logged, and no word moves
   OpenSend: func()
@@ -126,7 +125,7 @@ ijBase := {viewClass: 74, viewFlags: 0, viewBounds: {left: 0, top: 0, right: 0, 
   CloseAll: func()
     begin
       if sendView then sendView:Close();
-      :ClosePages();
+@CLOSE@      :ClosePages();
       UnRegPrefs('|InkReader:cmrichmond|);
     end,
   // how many words are logged, on the page
@@ -138,8 +137,8 @@ ijBase := {viewClass: 74, viewFlags: 0, viewBounds: {left: 0, top: 0, right: 0, 
         if not StrEqual(t, page.countView.text) then SetValue(page.countView, 'text, t);
       end};
 // The page in the Prefs. The boxes show how things are, not what was asked for: one that cannot be ticked is unticked again
-ijPanel := {_proto: @protoPrefsRollItem, overview: "Ink Reader", icon: ijPrefsIcon, height: 204, viewBounds: {left: 0, top: 0, right: 0, bottom: 204},
-  stepAllocateContext: [|Array|: 'logChoice, ijLogChoice, 'countView, ijLogged], logChoice: nil, countView: nil,
+ijPanel := {_proto: @protoPrefsRollItem, overview: "Ink Reader", icon: ijPrefsIcon, height: @HIGH@, viewBounds: {left: 0, top: 0, right: 0, bottom: @HIGH@},
+  stepAllocateContext: [|Array|: 'logChoice, ijLogChoice, 'countView, ijLogged@OWN@, logChoice: nil, countView: nil,
   viewSetupDoneScript: func()
     begin
       local app := GetRoot().|InkReader:cmrichmond|, old := app.page;
@@ -159,7 +158,7 @@ ijPanel := {_proto: @protoPrefsRollItem, overview: "Ink Reader", icon: ijPrefsIc
      text: "Keeps what you write until you switch it off. WARNING: This may include private information (passwords, etc.)."},
     {_proto: @protoTextButton, viewBounds: {left: 28, top: 160, right: 114, bottom: 174}, text: "Send words...",
      buttonClickScript: func() GetRoot().|InkReader:cmrichmond|:OpenSend()},
-    ijLogged]};
+    ijLogged@LINES@]};
 ijLogged := {_proto: ijText, preallocatedContext: 'countView, viewBounds: {left: 122, top: 160, right: -4, bottom: 176}};
 ijChoice := {_proto: @protoCheckBox, text: "Read with Rosetta and Ink", viewJustify: 48, viewBounds: {left: 10, top: 24, right: -8, bottom: 40},
   viewSetupFormScript: func() begin local f := GetRoot().|InkReader:cmrichmond|.keep; viewValue := if (call f with (-1, nil)) >= 0 then true else nil; end,

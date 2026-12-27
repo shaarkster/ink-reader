@@ -17,7 +17,7 @@ Ink Reader helps a Newton read handwriting. The Newton's own reader, Rosetta, re
 | Any other Newton, or another language's ROM | No. The package checks this first and changes nothing |
 | newton-re (a rebuilt version of the Newton software) | No. It has an ink reader of its own built in: do not install this package there |
 
-The package takes about 140 KB, and about 145 KB of memory while it reads.
+The package takes about 150 KB, and about 145 KB of memory while it reads.
 
 ## Install it
 
@@ -30,7 +30,7 @@ The package takes about 140 KB, and about 145 KB of memory while it reads.
 
 Open **Extras** and tap **Ink Reader**. Its settings open.
 
-<img src="guide/page.png" width="244" alt="The Ink Reader settings: the boxes Read with Rosetta and Ink and Log handwriting, and the button Send words">
+<img src="guide/page.png" width="244" alt="The Ink Reader settings: the boxes Read with Rosetta and Ink, Log handwriting and Use my letters to help check words, and the buttons Send words and My Letters">
 
 The same page is in the Newton's own **Prefs**, in the list under **Ink Reader**.
 
@@ -41,6 +41,25 @@ The same page is in the Newton's own **Prefs**, in the list under **Ink Reader**
 | **Read with Rosetta and Ink** | Switches the ink reader on. It is off until you tick it, and then stays on, also after a restart |
 | **Log handwriting** | Keeps what you write, so that you can send in the misread words. **This may include private information, such as passwords.** **Switching the Newton off and on does not stop it**, nor does quitting Einstein: untick it when you are done. Only a reset does that by itself. Leave it off for everyday use |
 | **Send words...** | Copies misread words into a note ([Help improve it](#help-improve-it)). Beside it is how many words are logged |
+| **Use my letters to help check words** | Compares close guesses with your own letters ([Write your letters](#write-your-letters)). The **?** beside it explains it briefly. An experiment, and off until you tick it |
+| **My Letters...** | The page to write them on. Beside it is how many of the 62 are written |
+
+## Write your letters
+
+This is optional. When two guesses are close, such as "son" and "sun", the ink reader can draw both in your own letters and see which is more like what you wrote. It helps with a few words, not most: in one trial on 713 words by one person, 672 were read correctly instead of 660.
+
+1. Tick **Use my letters to help check words**. If you have written none yet, the page opens by itself. Later, tap **My Letters...**.
+2. Write each letter and number twice, once in each box, **the way you usually do**.
+
+   <img src="guide/letters.png" width="321" alt="The page My Letters, with a, b, c and d written twice and e once">
+
+3. **Next** and **Previous** turn the pages. You can stop at any time and go on later: each box is saved as you write it.
+
+- To write one again, tap the small **X** in the corner of its box first. Otherwise the new strokes are added to the old.
+- You need not write them all. A guess with a letter you have not written is not compared.
+- **Forget...** deletes all of them.
+- If none are written when you close the page, the box is unticked again.
+- It works only while **Read with Rosetta and Ink** is ticked.
 
 ## How it works
 
@@ -61,10 +80,11 @@ There is more in [About the ink reader](about.md).
 ## What it cannot do
 
 - It reads **English** only.
-- It does not learn your handwriting.
+- It does not learn your handwriting as you write. It can only compare close guesses with [letters you wrote for it](#write-your-letters).
 - Rosetta still decides where a word begins and ends. If it splits a word in two, the ink reader sees two pieces. Two words written close together may be read as one.
 - Numbers, punctuation, capitals that look like their small letters (C and c), and unusual names are still often misread.
-- **It does not recognize password fields.** What you write there is read like any other word, and is logged if logging is on.
+- Inside a sentence, a word written with a capital by the look of it may be put in small letters ("the Sun" becomes "the sun"). Paris and acronyms keep theirs; a name that is also a word (Mark, May) may lose it. Start a new note or end the sentence with a period, and the capital stays.
+- **It recognizes only the Newton's own password lines**, which show dots. While the cursor is in one, nothing is read or logged. A password you write anywhere else is read like any other word, and is logged if logging is on.
 
 ## Help improve it
 
@@ -103,6 +123,8 @@ Notes are used to find and correct mistakes.
 2. Tap the **envelope** button, then **Delete**, then **OK**.
 
 Rosetta then reads alone, as before. The log is deleted with the package. Notes you made stay in the Notepad.
+
+**Your letters stay on the Newton**, so that a newer version can use them. To delete them too, tap **My Letters...** and then **Forget...** before you remove the package.
 
 ## If something goes wrong
 

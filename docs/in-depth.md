@@ -205,7 +205,7 @@ From counting the work involved, a word should take at least half a second. That
 ## Privacy
 
 - Your handwriting is read on the device and is not sent anywhere.
-- Passwords are never shown to the ink reader in newton-re. The Einstein package cannot recognize password fields yet.
+- Passwords are never shown to the ink reader in newton-re. The package leaves writing alone while the cursor is in one of the Newton's own password lines, but cannot recognize other programs' password fields.
 - If you switch on learning, it saves only the changed numbers, not your writing or your words. You can erase them with "Forget my handwriting".
 - Handwriting is saved in a log only if you switch on the logging made for testing. The package can copy words you choose from it into a note; sending that note is up to you.
 
@@ -218,6 +218,7 @@ From counting the work involved, a word should take at least half a second. That
 5. **Testing with other people.** A small Newton app, the [Writing Collector](https://github.com/shaarkster/writing-collector), has been made, which people could use to give samples of their writing.
 6. **Trying it on a real MessagePad 2100.**
 7. **Checking a word against your own letters.** You write the alphabet once, and the best guesses are drawn in your letters and compared with the ink. Tested, not built, and put aside until other people use the reader or close calls prove common: [The written alphabet](written-alphabet.md).
+8. **Using Rosetta's doubts about each letter,** and marking doubtful words. What was tried, what to do next and other ideas that can be tested quickly: [Quick ideas](quick-ideas.md).
 
 It is not yet known whether the ink reader can replace Rosetta completely. If it can, the Newton will have a reader that can still be improved. If it cannot, the two already make a good pair.
 

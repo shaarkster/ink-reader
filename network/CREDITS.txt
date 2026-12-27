@@ -11,6 +11,9 @@ were given hooks, and some words lost a little ink.
   CC BY 4.0. https://doi.org/10.24432/C5MG6K
 - Tatoeba, English sentences: CC BY 2.0 FR. https://tatoeba.org
 
+The usual height and place of each letter in full/InkLetters.cpp are the middle
+of 54 writers' in UJI Pen Characters, version 2, above.
+
 What the trained chooser's facts are worth (full/InkChooser.cpp) was learned
 from words made of the same letters and joined writing, and from:
 

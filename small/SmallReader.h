@@ -17,7 +17,7 @@ bool	OpenSmallWords(SmallWords* words, const uint8_t* rom);
 						// false: another ROM (every byte of the lists is checked)
 // The places in the lists after one more letter (small, if it has a size): `to` has room for kMostPlaces; from none: the beginning.
 // ==> how many; *common: how common the word that ends there is, 0 when none does
-long	NextPlaces(const SmallWords* words, const uint32_t* from, long count, char letter, uint32_t* to, int* common);
+long	NextPlaces(const SmallWords* words, const uint32_t* from, long count, char letter, uint32_t* to, int* common, bool asIs = false);
 static inline int32_t	WordBonus(int common)	{ return (common - 1) * 98304; }	// 1.5 a class
 struct WholeNetwork
 {
