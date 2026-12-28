@@ -1,4 +1,4 @@
-The ink reader's general network (model.bin), trained 26 December 2026
+The ink reader's general network (model.bin), trained 27 December 2026
 
 It learned from the data below and from no other handwriting. The samples were
 changed: letters were joined into words, slanted, stretched and squeezed, tails

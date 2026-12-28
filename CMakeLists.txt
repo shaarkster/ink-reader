@@ -1,4 +1,4 @@
-# The two ink readers as libraries (inkreader_full, inkreader_small), and, when this is the project being built, their tools and
+# The two ink readers as libraries (inkreader_full, inkreader_small; both take small/curves.inc), and, when this is the project being built, their tools and
 # tests.  The package for Newtons is built by package/build.py.
 #   cmake -S . -B build/host -DCMAKE_BUILD_TYPE=Release && cmake --build build/host && ctest --test-dir build/host
 cmake_minimum_required(VERSION 3.16)

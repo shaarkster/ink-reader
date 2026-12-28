@@ -21,8 +21,8 @@ no promise of support. Reports are welcome, and are looked at as time allows.
 | | full-size (`full/`) | small (`small/`) |
 |---|---|---|
 | Numbers | decimals | whole numbers only |
-| Reads the ink as | short, even steps, some 130 a word | curves, some 13 a word |
-| Network | 971 KB | 74 KB, nearly all its weights -1, 0 or 1 |
+| Reads the ink as | curves, some 13 a word | the same curves (`small/curves.inc`) |
+| Network | 983 KB | 74 KB, nearly all its weights -1, 0 or 1 |
 | Used by | newton-re, built in | the package for Newtons |
 | Can learn the writer's hand | yes | no |
 

@@ -31,19 +31,19 @@ In December 2026 the question was asked whether a small, new reader could do bet
 
 ## How it reads a word
 
-![Four steps: your ink, small pen moves, the network's likely letters, and the word list.](ink-reader-steps.svg)
+![Four steps: your ink, pen movements as curves, the network's likely letters, and the word list.](ink-reader-steps.svg)
 
 **1. It takes your ink.** Rosetta decides which pen strokes belong to one word. The ink reader receives those strokes in the order you made them.
 
-**2. It turns them into small pen moves.** The word is scaled to a standard height, so large and small writing look alike. Each stroke is then divided into short, equal steps. For every step the reader notes three things: how far the pen moved sideways, how far it moved up or down, and whether a new stroke began. How fast you wrote makes no difference.
+**2. It turns them into curves.** The word is scaled to a standard height, so large and small writing look alike. Each movement of the pen, from one turn to the next, then becomes one smooth curve, some 13 a word. For every curve the reader notes where it starts and ends, how it bends, and whether a new stroke began. How fast you wrote makes no difference.
 
-**3. The network suggests letters.** The network goes through the steps both forwards and backwards, so each part of the word is read with what comes before *and* after it. At every step it says how likely each letter is, or that no letter has just been finished. It never cuts the word into separate letters, which is why joined writing is less of a problem.
+**3. The network suggests letters.** The network goes through the curves both forwards and backwards, so each part of the word is read with what comes before *and* after it. At every curve it says how likely each letter is, or that no letter has just been finished. It never cuts the word into separate letters, which is why joined writing is less of a problem.
 
 **4. The word list settles it.** The reader follows the 32 most promising beginnings at once and compares them with a list of about 74,000 words. Common words get a small advantage. A word that is not on the list can still win if the ink is clear enough. The result is a short list of guesses, each with a measure of how sure the reader is.
 
 ### For the curious: the technical names
 
-The network has three layers of a type called *bidirectional LSTM*, with 64 cells in each direction, and about 240,000 learned numbers. It is trained with a method called *CTC*, which lets it learn from whole words without being told where each letter begins. Step 4 is a *beam search*. The reader is written in plain C++ and needs no outside software.
+The network has three layers of a type called *bidirectional LSTM*, with 64 cells in each direction, and about 250,000 learned numbers. Each curve is given to it as nine numbers (a cubic Bézier curve). It is trained with a method called *CTC*, which lets it learn from whole words without being told where each letter begins. Step 4 is a *beam search*. The reader is written in plain C++ and needs no outside software.
 
 ## How it learned
 
@@ -151,9 +151,9 @@ Decades such as 1980s gained most. Short ones such as '05 are still often misrea
 
 | Device | What was tried | How it worked out |
 |---|---|---|
-| **Linux laptop** | Development, training and most tests | Works well. A word takes about 4 milliseconds. |
-| **reMarkable Paper Pro Move** | Everyday writing, full test passages | Works well. A word took about 66 milliseconds, before the reader was made twice as fast. |
-| **Boox Note Mini C** | Everyday writing, passages, drawings, learning, words left as ink | Works well. A word usually took about 31 milliseconds, before the reader was made twice as fast. |
+| **Linux laptop** | Development, training and most tests | Works well. A word takes under 1 millisecond. |
+| **reMarkable Paper Pro Move** | Everyday writing, full test passages | Works well. A word took about 66 milliseconds, before the reader was made several times faster. |
+| **Boox Note Mini C** | Everyday writing, passages, drawings, learning, words left as ink | Works well. A word usually took about 31 milliseconds, before the reader was made several times faster. |
 | **Einstein on the laptop** | Rosetta + Ink as a package, with Apple's original software | Works. 210 of 226 words, against 160 for Rosetta alone. |
 | **Einstein on the Boox** | The same package, with a real pen | Works, after a problem with palm rejection was fixed. The ink appears a little late. |
 | **LilyGO T-Deck Pro** | The Newton software runs on it | The ink reader has not been tried there yet. |
@@ -185,10 +185,10 @@ This is the big test, on a real Newton from 1997. The smaller ink reader was mad
 
 | | Full version | Small version |
 |---|---|---|
-| The network | 971 KB | 74 KB |
+| The network | 983 KB | 74 KB |
 | Needs decimal arithmetic | yes | no, whole numbers only |
 
-The small version uses the word lists in the Newton's own ROM, so its package is only about 150 KB. Since the end of December 2026 it takes each movement of the pen as one curve, some 13 a word, instead of some 130 small moves. That is about a seventh of the work, and it uses about 95 KB of memory while reading. The MessagePad's processor has no hardware for decimal numbers, so doing everything in whole numbers matters.
+The small version uses the word lists in the Newton's own ROM, so its package is only about 150 KB. Both versions take each movement of the pen as one curve, some 13 a word, instead of some 130 small moves as before the end of December 2026. That is about a seventh of the work. The small one uses about 95 KB of memory while reading. The MessagePad's processor has no hardware for decimal numbers, so doing everything in whole numbers matters.
 
 How long a word takes there has not been measured yet. It also has to be checked that the owner's MessagePad has the same version of Apple's software that the package was made for.
 

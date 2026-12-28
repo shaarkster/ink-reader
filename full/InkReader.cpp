@@ -19,24 +19,29 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
+#include "../small/SmallReader.h"
+namespace { namespace Shared {		// (by themselves: a program may have the small reader too)
+#include "../small/curves.inc"
+} }
 
 using namespace InkInside;
 
-const double	kPointsPerHeight	= 20;		// the ink's moves are a twentieth of its height
-const long		kInputs				= kInkMoveParts;
+const double	kPointsPerHeight	= 20;		// InkMoves' are a twentieth of the ink's height
+const long		kInputs				= kCurveNumbers;
 const long		kBeam				= 32;
-const double	kLeastChance		= -10;		// a letter less likely than this at a move is not followed
+const double	kLeastChance		= -10;		// a letter less likely than this at a curve is not followed
 const double	kUnlistedCost		= 4;		// a letter of what is no listed word
 const double	kSymbolCost			= 1;		// a figure or a mark of what has no letter at all (a number, "?", "3,"):
 											// 1 found on one writer's words (0.5 reads "do" as "/O")
 const double	kNever				= -1e30;
-const long		kMostFrames			= 4000;
+const long		kMostFrames			= 4000;		// (a word has some 13 curves)
+const long		kMostEven			= 200 * 50;	// even points along a stroke of 200 times the ink's height, for the curves
 const double	kMostBonus			= 100;		// (a word's: the ones in use are up to 4.5)
 
 // (found on 781 words of one writer's)
 const int		kLearnSteps			= 3;		// for a word
 const float		kLearnRate			= 0.02f;
-const long		kMostLearnFrames	= 2000;		// (a long word has some 400)
+const long		kMostLearnFrames	= 2000;		// (a long word has some 30)
 const float		kMostWeight			= 1000;		// of the last layer: a learnt one past this is a mistake
 
 struct InkReaderModel
@@ -348,16 +353,16 @@ InkInside::InkMoves(const InkReaderPoint* points, const long* counts, long strok
 					x += part * (p[at + 1].fX - p[at].fX) / height;
 					y += part * (p[at + 1].fY - p[at].fY) / height;
 				}
-				moves[n * kInputs] = n > 0 ? (float) (x - lastX) : 0;
-				moves[n * kInputs + 1] = n > 0 ? (float) (y - lastY) : 0;
-				moves[n * kInputs + 2] = k == 0 ? 1 : 0;
+				moves[n * kInkMoveParts] = n > 0 ? (float) (x - lastX) : 0;
+				moves[n * kInkMoveParts + 1] = n > 0 ? (float) (y - lastY) : 0;
+				moves[n * kInkMoveParts + 2] = k == 0 ? 1 : 0;
 				lastX = x;
 				lastY = y;
 			}
 		}
 		if (pass == 0)
 		{
-			if (n == 0 || n > kMostFrames || (moves = (float*) malloc((size_t) (n * kInputs) * sizeof(float))) == nullptr)
+			if (n == 0 || n > kMostFrames || (moves = (float*) malloc((size_t) (n * kInkMoveParts) * sizeof(float))) == nullptr)
 				return nullptr;
 			*outFrames = n;
 		}
@@ -366,16 +371,61 @@ InkInside::InkMoves(const InkReaderPoint* points, const long* counts, long strok
 }
 
 
+// The ink as the curves the network reads, a row of kInputs for each, to be freed; nil when there is none, or more than a word could have.
+// The points are made whole numbers first, 2^20 to the ink's height
+static float*
+InkCurves(const InkReaderPoint* points, const long* counts, long strokes, long* outFrames)
+{
+	long total = 0;
+	for (long s = 0; s < strokes; s++)
+		total += counts[s];
+	if (total == 0)
+		return nullptr;
+	double left = points[0].fX, right = left, top = points[0].fY, bottom = top;
+	for (long i = 0; i < total; i++)
+	{
+		if (!isfinite(points[i].fX) || !isfinite(points[i].fY))
+			return nullptr;
+		left = std::min(left, (double) points[i].fX);
+		right = std::max(right, (double) points[i].fX);
+		top = std::min(top, (double) points[i].fY);
+		bottom = std::max(bottom, (double) points[i].fY);
+	}
+	const double height = bottom > top ? bottom - top : std::max(right - left, 1.0);
+	if (right - left >= 250 * height)			// (WholeCurves takes no wider: nor would its numbers hold it)
+		return nullptr;
+	const double scale = (1 << 20) / height;
+	WholePoint* whole = (WholePoint*) malloc((size_t) total * sizeof(WholePoint));
+	void* room = malloc(Shared::CurveRoom(kMostEven));
+	int32_t* rows = (int32_t*) malloc((size_t) (kMostFrames * kInputs) * sizeof(int32_t));
+	float* curves = nullptr;
+	if (whole != nullptr && room != nullptr && rows != nullptr)
+	{
+		for (long i = 0; i < total; i++)
+			whole[i] = { (int32_t) lround((points[i].fX - left) * scale), (int32_t) lround((points[i].fY - top) * scale) };
+		const long n = Shared::WholeCurves(whole, counts, strokes, rows, kMostFrames, room, kMostEven);
+		if (n > 0 && (curves = (float*) malloc((size_t) (n * kInputs) * sizeof(float))) != nullptr)
+			for (long i = 0; i < n * kInputs; i++)
+				curves[i] = (float) rows[i] / 65536;
+		*outFrames = n;
+	}
+	free(whole);
+	free(room);
+	free(rows);
+	return curves;
+}
+
+
 // What the layers but the last make of the ink: a row of 2 * fHidden for each
-// move, to be freed; nil without memory or ink
+// curve, to be freed; nil without memory or ink
 static float*
 HiddenRows(const InkReaderModel* model, const InkReaderPoint* points, const long* counts, long strokes, long* frames)
 {
-	float* moves = InkMoves(points, counts, strokes, frames);
-	if (moves == nullptr)
+	float* curves = InkCurves(points, counts, strokes, frames);
+	if (curves == nullptr)
 		return nullptr;
 	const long n = *frames, h = model->fHidden;
-	float* in = moves;
+	float* in = curves;
 	float* a = (float*) malloc((size_t) (n * 2 * h) * sizeof(float));
 	float* b = (float*) malloc((size_t) (n * 2 * h) * sizeof(float));
 	float* work = (float*) malloc((size_t) (6 * h) * sizeof(float));
@@ -394,7 +444,7 @@ HiddenRows(const InkReaderModel* model, const InkReaderPoint* points, const long
 			std::swap(a, b);
 		}
 	}
-	free(moves);
+	free(curves);
 	free(work);
 	free(a);				// (swapped after the last layer: its rows are b's)
 	if (!ok)
@@ -406,7 +456,7 @@ HiddenRows(const InkReaderModel* model, const InkReaderPoint* points, const long
 }
 
 
-// The last layer: the letters' chances at one move, natural logarithms ==>
+// The last layer: the letters' chances at one curve, natural logarithms ==>
 // false when they are no numbers (weights too big to multiply)
 static bool
 LetterRow(const InkReaderModel* model, const float* hidden, float* row)
@@ -465,7 +515,7 @@ AddLogs(double a, double b)
 
 
 // How the last layer's sums should move for the ink to say the word: at each
-// move the word's share of each letter less the letter's chance (the slope
+// curve the word's share of each letter less the letter's chance (the slope
 // of the logarithm of the word's chance, connectionist temporal
 // classification: Graves and others, 2006).  `chances` becomes it.  `places`
 // is the word with "no letter" before, between and after its letters, `table`
@@ -473,8 +523,8 @@ AddLogs(double a, double b)
 static bool
 TowardsWord(float* chances, long frames, long letters, const uint8_t* places, long count, double* table)
 {
-	double* forward = table;					// up to and with a move, at a place
-	double* later = table + frames * count;		// after a move, from a place
+	double* forward = table;					// up to and with a curve, at a place
+	double* later = table + frames * count;		// after a curve, from a place
 	double* now = later + count;
 	double* share = now + count;
 	for (long t = 0; t < frames; t++)
@@ -905,7 +955,7 @@ FreeInkReaderWords(InkReaderWords* words)
 
 
 /*------------------------------------------------------------------------
-	The search: at each move the likeliest beginnings of the word so far
+	The search: at each curve the likeliest beginnings of the word so far
 ------------------------------------------------------------------------*/
 
 enum { kInWord, kMarks, kFree };	// in a listed word; after it, in its end marks; in what is no listed word
@@ -1036,7 +1086,7 @@ ReadInkChances(const InkReaderModel* model, const InkReaderWords* words, const f
 
 	if (words == nullptr)
 	{
-		// letter by letter: the likeliest at each move
+		// letter by letter: the likeliest at each curve
 		long last = 0, n = 0;
 		double score = 0;
 		for (long t = 0; t < frames; t++)
@@ -1202,11 +1252,11 @@ struct Walk
 	const InkReaderHint*	fHint;
 	char					fTexts[kMostHints][kInkReaderMaxLength];	// small, without the marks around them
 	long					fLengths[kMostHints];
-	double*					fLetters;			// for each move: no letter, then a character of fRow each, the likeliest 1
+	double*					fLetters;			// for each curve: no letter, then a character of fRow each, the likeliest 1
 	long					fRow[128];			// 0 for none
 	long					fColumns;
-	double					fMost;				// what the likeliest of each move come to
-	double*					fBeginnings;		// for each length and move: ending in no letter, and in its last
+	double					fMost;				// what the likeliest of each curve come to
+	double*					fBeginnings;		// for each length and curve: ending in no letter, and in its last
 	long					fDone;				// lengths worked out
 	long					fDeepest;
 	char					fText[kInkReaderMaxLength];

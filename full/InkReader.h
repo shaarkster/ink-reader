@@ -4,8 +4,8 @@
 	Contains:	the full-size reader of handwritten words.
 
 				A small network (three bidirectional LSTM layers) reads a
-				word's strokes as a run of short pen moves and gives, at each
-				move, how likely each letter is to have just been written.
+				word's strokes as a run of curves, one for each movement of the
+				pen, and gives at each how likely each letter is to have just been written.
 				The word is then the likeliest spelling, nearly always one of a
 				list of words, found by a beam search that follows the
 				letters and the list together.  It never cuts the ink into
@@ -48,7 +48,7 @@ void			FreeInkReaderModel(InkReaderModel* model);
 InkReaderWords*	LoadInkReaderWords(const char* path);
 void			FreeInkReaderWords(InkReaderWords* words);
 
-// How likely each letter is at each move: `frames` rows of `columns`
+// How likely each letter is at each curve: `frames` rows of `columns`
 // natural logarithms, "no letter" first, to be freed; nil without memory or ink
 float*			InkLetterChances(const InkReaderModel* model, const InkReaderPoint* points, const long* counts,
 								 long strokes, long* frames, long* columns);

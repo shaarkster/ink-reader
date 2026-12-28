@@ -18,7 +18,7 @@ namespace InkInside		// (so that such plain names meet no others)
 
 const long	kInkMoveParts	= 3;
 
-// The ink as the moves the network reads, to be freed: its height is made 1, each
+// The ink as short moves, for the writer's own letters (InkLetters.cpp), to be freed: its height is made 1, each
 // stroke is cut into steps of a twentieth of that, and a move is how far
 // right, how far down, and whether it starts a stroke.  nil when there is
 // none, or more than a word could have.

@@ -1,7 +1,7 @@
 // readink: the ink reader (InkReader.h) on files of strokes.
 //
 //   readink ink-model.bin words.tsv file.strokes...
-//   readink --chances ink-model.bin file.strokes		the letters' chances, a row for each move
+//   readink --chances ink-model.bin file.strokes		the letters' chances, a row for each curve
 //   readink --all ink-model.bin words.tsv file.strokes...	every reading, "word/score" (the score
 //											a natural logarithm), after the name and before the time
 //   readink --learn wait ink-model.bin words.tsv list	learning a hand as newton does: the list's words in

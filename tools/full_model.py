@@ -8,7 +8,7 @@ so that the C++ needs no PyTorch.
 Inputs: a model folder: model.pt (the state dict: lstm.*, out.*) and
 alphabet.json (a list of characters).
 Output: the file, big-endian on every host:
-    'NINK', version 1, letters, hidden, layers, inputs       (6 longs)
+    'NINK', version 1, letters, hidden, layers, inputs       (6 longs; inputs: the 9 numbers of a curve, small/curves.inc)
     the letters, a byte each (ASCII)
     32-bit floats: for each layer, for each direction (forwards, backwards):
         the inputs' weights, a column (4 x hidden) for each input;

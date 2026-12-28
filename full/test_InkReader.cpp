@@ -35,21 +35,30 @@ PutFloat(std::string& s, float v)
 	PutLong(s, bits);
 }
 
+// One way's one cell: its new value is that input's, times `by`, and `byState` works against it; the one before is forgotten
+static void
+PutCell(std::string& s, int input, float by, float byState)
+{
+	float weights[44] = {};		// the nine inputs', the state's, the biases; each input, forget, cell, output
+	weights[input * 4 + 2] = by;
+	weights[36] = byState;
+	weights[40] = weights[43] = 20;
+	weights[41] = -20;
+	for (float v : weights)
+		PutFloat(s, v);
+}
+
 // Two letters, one layer, one cell each way.  Only the forwards cell does
-// anything: its new value is the "a stroke starts" input's, the one before
-// forgotten.  The letter o is likely where that is, no letter elsewhere.
+// anything: it goes by "a stroke starts".  The letter o is likely where that is, no letter elsewhere.
 static std::string
 TinyModel()
 {
 	std::string s = "NINK";
-	for (uint32_t v : { 1u, 2u, 1u, 1u, 3u })		// version, letters, hidden, layers, inputs
+	for (uint32_t v : { 1u, 2u, 1u, 1u, 9u })		// version, letters, hidden, layers, inputs
 		PutLong(s, v);
 	s += "ox";
-	// by input (right, down, starts), by state, the biases; each input, forget, cell, output
-	static const float forwards[] = { 0, 0, 0, 0,  0, 0, 0, 0,  0, 0, 5, 0,  0, 0, 0, 0,  20, -20, 0, 20 };
-	for (float v : forwards)
-		PutFloat(s, v);
-	for (int i = 0; i < 20; i++)
+	PutCell(s, 8, 5, 0);
+	for (int i = 0; i < 44; i++)
 		PutFloat(s, 0);
 	static const float out[] = { 0, 40, 0,  0, 0, 0,  0, -15, -30 };		// from each way's cell, the biases: none, o, x
 	for (float v : out)
@@ -58,20 +67,17 @@ TinyModel()
 }
 
 // Four letters: "2" for a stroke to the right, "0" for one down, and for one up
-// "5" or, a little less likely, "s".  The forwards cell goes by the move to the
-// right, the backwards one by the move down; between the strokes neither does.
+// "5" or, a little less likely, "s".  The forwards cell goes by how far right
+// a curve ends, the backwards one by how far down.
 static std::string
 FigureModel()
 {
 	std::string s = "NINK";
-	for (uint32_t v : { 1u, 4u, 1u, 1u, 3u })
+	for (uint32_t v : { 1u, 4u, 1u, 1u, 9u })
 		PutLong(s, v);
 	s += "20s5";
-	static const float right[] = { 0, 0, 30, 0,  0, 0, 0, 0,  -60, 0, 0, 0,  0, 0, 0, 0,  20, -20, 0, 20 };
-	static const float down[] = { 0, 0, 0, 0,  0, 0, 30, 0,  -60, 0, 0, 0,  0, 0, 0, 0,  20, -20, 0, 20 };
-	for (const float* cell : { right, down })
-		for (int i = 0; i < 20; i++)
-			PutFloat(s, cell[i]);
+	PutCell(s, 2, 30, -60);
+	PutCell(s, 3, 30, -60);
 	static const float out[] = { 0, 60, 0, 0, 0,  0, 0, 60, -60, -60,  0, -30, -30, -30, -29.98f };	// none, 2, 0, s, 5
 	for (float v : out)
 		PutFloat(s, v);
@@ -160,9 +166,9 @@ TestWordsLike()
 	const std::string alphabet = "ackorwW";
 	const long letters = (long) alphabet.size(), columns = letters + 1, frames = 6;
 	std::string bytes = "NINK";
-	for (long v : { 1L, letters, 1L, 1L, 3L })
+	for (long v : { 1L, letters, 1L, 1L, 9L })
 		bytes += { (char) 0, (char) 0, (char) 0, (char) v };
-	bytes += alphabet + std::string((size_t) (4 * (2 * 4 * (3 + 1 + 1) + columns * 3)), '\0');
+	bytes += alphabet + std::string((size_t) (4 * (2 * 4 * (9 + 1 + 1) + columns * 3)), '\0');
 	InkReaderModel* model = LoadInkReaderModel(File("like.bin", bytes).c_str());
 	InkReaderWords* words = LoadInkReaderWords(File("like.tsv", "a\nc'k\ncook\t2\nrook\nroo\nwork\t1.5\nworkaroo\nwok\n\t8\n").c_str());
 	EXPECT(model != nullptr && words != nullptr);
@@ -357,11 +363,19 @@ main(int argc, char** argv)
 	}
 	EXPECT(!Reads(model, { { 0, 0 }, { 3e38f, 0 }, { -3e38f, 1e-30f } }, { 3 }));
 	EXPECT(!Reads(model, std::vector<InkReaderPoint>(5000, { 1, 1 }), std::vector<long>(5000, 1)));
+	EXPECT(Reads(model, { { 0, 0 }, { 199, 1 } }, { 2 }) && !Reads(model, { { 0, 0 }, { 201, 1 } }, { 2 }));		// 200 times as long as high
+	std::vector<InkReaderPoint> scribble;
+	for (int i = 0; i < 300; i++)
+		scribble.push_back({ (float) i / 300, (float) (i % 2) });
+	EXPECT(!Reads(model, scribble, { 300 }) && Reads(model, scribble, { 150, 150 }));		// a stroke of 299 heights
 
 	// damaged networks: cut short anywhere, too long, a number that is none, odd letters
 	for (size_t n = 0; n < tiny.size(); n++)
 		EXPECT(!ModelLoads(tiny.substr(0, n)));
 	EXPECT(!ModelLoads(tiny + "x"));
+	std::string points = tiny.substr(0, tiny.size() - 48 * 4);		// one for points, three numbers each, as before 28 December 2026
+	points[23] = 3;
+	EXPECT(!ModelLoads(points));
 	for (size_t at = 26; at < tiny.size(); at += 4)
 	{
 		std::string s = tiny, bad;
