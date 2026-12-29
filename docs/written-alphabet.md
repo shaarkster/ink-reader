@@ -56,14 +56,15 @@ The readers alone, without Rosetta:
 - Without the reader's own score, comparing is much worse than reading (79% for the owner). It is a check, not a reader.
 
 **Time.** On the Boox Note Mini C both checks add 1.2 ms to a word, 5.5 at most, beside 31 for reading it. Nearly all of it is drawing (0.26) and comparing (0.90).
-On a MessagePad 2100 it is an estimate only: 0.1 to 0.16 seconds, drawing not counted.
+On a MessagePad 2100 it was estimated at 0.1 to 0.16 seconds, drawing not counted. The package's own version of the check has since run on one: with it, reading and
+checking a word together typically took 0.17 seconds.
 
 ## What is not known
 
 - **Whether it holds for new people and ordinary pages.** The other people's words are 30 short ones, written again and again, perhaps at the same sitting as their letters. They have been used many times now: choose nothing more by them.
 - **Joined-up writing.** The letters are drawn apart, so it may do harm there.
 - **The chooser as it is now.** The scores are from a prototype with the chooser's weights of 26 December. When the weights or its rules change, score it again. The small reader has no weights of its own yet.
-- **A real MessagePad.**
+- **How much it helps on a real MessagePad.** It works there, but only one note has been written with it, and it changed no word of that ([results](../package/README.md#on-a-real-messagepad-2100)).
 
 To find out about new people: three to five of them, one writing joined-up, each writing the alphabet twice and, on another day, a page copied from a known text.
 

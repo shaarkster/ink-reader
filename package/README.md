@@ -53,7 +53,7 @@ on the page first to be rid of them.
 |---|---|
 | Einstein, with the US 2.1 ROM (717006) | works |
 | newton-re | **does not work**: switched on, it stops at an address of Apple's ROM. newton-re has the full-size reader built in |
-| a real MessagePad 2100 | not tried |
+| a real MessagePad 2100, with the same ROM | works since 29 December 2026; [builds before that must not be used there](#on-a-real-messagepad-2100) |
 
 It uses addresses of that one ROM, and the word lists in it. They are checked
 first, the lists to the last byte; if anything is not as expected, nothing is
@@ -80,7 +80,7 @@ changed.
 - The reader takes each movement of the pen as one curve, some 13 a word, instead of
   some 130 short steps. By a count of ARM instructions a word takes 8 million, not 75, and
   55 KB of memory, not 227 (24 KB more while the curves are made). On a Boox Note Mini C, in
-  Einstein, a word took 0.12 s, before 0.45 to 0.5. A real MessagePad is not timed yet.
+  Einstein, a word took 0.12 s, before 0.45 to 0.5. On a MessagePad 2100 it typically takes 0.15 s ([below](#on-a-real-messagepad-2100)).
 - Beside Rosetta, before / with curves and the rules here: 1,764 single words by 30 others 1,524 /
   1,597 right; the owner's 713 saved words 672 / 669, with their capitals 655 / 653; 466 more in
   notes 429 / 428, with capitals 421 / 419; a fresh note of 71 words 62 / 62, with capitals
@@ -130,6 +130,44 @@ changed.
 - Where Rosetta's first guess has a degree sign it stands: the ink reader has none.
   Only a digit and the sign alone ("9°") give way, to a listed word the ink reader
   is sure of and Rosetta has near ("go").
+
+## On a real MessagePad 2100
+
+First tried on 29 December 2026, on one MessagePad, by its owner.
+
+**What went wrong first.** Words came out as nonsense with impossible scores,
+some were never finished, and the Newton froze with its busy sign showing. Of
+21 words compared, none had the scores this computer gives for the same ink.
+The same package was right in Einstein, and its code in QEMU.
+
+**Why.** The code used the processor's 16-bit loads and stores (`ldrh`, `strh`,
+`ldrsh`). The StrongARM has them, but it seems the Newton's memory, made for the
+older ARM 610, takes only bytes and whole words;
+[Acorn's RiscPC](https://mail-index.netbsd.org/port-arm32/2000/10/30/0003.html)
+has the same limit. That is a conclusion, not something measured by itself: Apple's ROM uses none of
+these instructions, and without them the fault was gone. Emulators do not show it.
+
+**What was done.** On a Newton each 16-bit value is now two bytes (`TwoBytes`,
+`small/SmallReader.h`), and `build.py` refuses a package with a 16-bit load or
+store in it. **For any native code for these Newtons: avoid them**, and look at
+what the compiler wrote, since it also makes them out of two single bytes.
+
+**Since then**, three notes, 171 words, all logged:
+
+- No freeze, and every word was finished. All 148 words the ink reader read had this computer's
+  scores. (Two show 2.0 less in the log: the rule for odd endings, applied after reading.)
+- A word it read typically took 0.15 s, nine in ten under 0.3 s; the longest, "recognition",
+  0.6 s. (A scribble took 0.9 s.) With the letters of My Letters in use, typically 0.17 s.
+- Of about 163 words whose meaning was clear, Rosetta's first guess was right for about
+  139 (85%), the package's word for about 152 (93%), capitals not counted. About 13
+  were mended and none was seen to be spoiled. In many of those still wrong, part of the ink was
+  missing or Rosetta had split the word. Missing ink is probably this old Newton's screen: it was
+  there before the package was.
+- My Letters changed no word of the last note, the only one written with it. Played
+  back on this computer over the words before, it would have mended two and spoiled none.
+
+This is one person's writing, a network that had practised on that hand, and
+notes without a text set beforehand: too little for a general figure.
 
 ## Still missing
 

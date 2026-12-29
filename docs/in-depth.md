@@ -12,7 +12,8 @@ It describes the ink reader as it was on 22 December 2026.
 - It is a small neural network with a word list. The network takes about 1 MB.
 - It works beside **Rosetta**, the Newton's own reader of printed handwriting. The pair is called **Rosetta + Ink**.
 - In the 22 December test of 226 words, Rosetta alone read 152 correctly and the pair read 212. All of them were one person's handwriting.
-- The hope is that it can replace Rosetta one day, perhaps even on a real Newton from 1997.
+- The pair also works on a real Newton from 1997, a MessagePad 2100, since 29 December 2026.
+- The hope is that the ink reader can replace Rosetta one day, perhaps even there.
 - It was written by the owner of this project working with **Claude Code**, Anthropic's AI programming assistant. The owner chose the goals, made the decisions, offered many of the ideas and wrote the test pages. Claude Code wrote the programs, ran the training and did the measuring.
 
 ## How it began
@@ -28,6 +29,7 @@ In December 2026 the question was asked whether a small, new reader could do bet
 | 20 December | Training starts again with free data, because the first set, BRUSH, did not allow commercial use. |
 | 21 December | Real joined-up handwriting is added to the training. The free version now reads as well as the BRUSH one. |
 | 22 December | Rosetta + Ink works as an add-on package in Einstein, with Apple's original Newton software. |
+| 29 December | The package runs on a real MessagePad 2100. It freezes it at first; the cause is found and corrected the same day. |
 
 ## How it reads a word
 
@@ -157,7 +159,7 @@ Decades such as 1980s gained most. Short ones such as '05 are still often misrea
 | **Einstein on the laptop** | Rosetta + Ink as a package, with Apple's original software | Works. 210 of 226 words, against 160 for Rosetta alone. |
 | **Einstein on the Boox** | The same package, with a real pen | Works, after a problem with palm rejection was fixed. The ink appears a little late. |
 | **LilyGO T-Deck Pro** | The Newton software runs on it | The ink reader has not been tried there yet. |
-| **Apple MessagePad 2100** | Nothing yet | Planned. |
+| **Apple MessagePad 2100** | The package, in three notes of 171 words in all | Works, after a fault that froze it was corrected. About 152 of 163 words, against 139 for Rosetta alone. A word typically takes 0.15 seconds. |
 
 ### reMarkable Paper Pro Move
 
@@ -190,7 +192,24 @@ This is the big test, on a real Newton from 1997. The smaller ink reader was mad
 
 The small version uses the word lists in the Newton's own ROM, so its package is only about 150 KB. Both versions take each movement of the pen as one curve, some 13 a word, instead of some 130 small moves as before the end of December 2026. That is about a seventh of the work. The small one uses about 95 KB of memory while reading. The MessagePad's processor has no hardware for decimal numbers, so doing everything in whole numbers matters.
 
-How long a word takes there has not been measured yet. It also has to be checked that the owner's MessagePad has the same version of Apple's software that the package was made for.
+**The first try, on 29 December 2026, went badly.** Words turned into nonsense and the Newton froze. The program used instructions that move 16 bits at a time. The Newton's processor has them, but it seems its memory, designed for an older processor, cannot handle them. Emulators do not imitate that, so every test on the computer had passed. The program now moves only single bytes and whole words, and the tool that builds the package refuses anything else.
+
+**Since then it works.** The owner wrote three notes on it, 171 words in all:
+
+- It did not freeze again, and every word was finished.
+- All 148 words the ink reader read got the same scores as on the computer.
+- A word typically took 0.15 seconds, and the longest, "recognition", 0.6.
+
+| About 163 words whose meaning was clear | Right |
+|---|---|
+| Rosetta alone | about 139 (85%) |
+| Rosetta + Ink | about 152 (93%) |
+
+"reioynitim" became "recognition", and "befwe" became "before". None was seen to be made worse. In many of the words still wrong, part of the ink was missing, probably because of the old screen, or Rosetta had split the word in two.
+
+These figures are only a first impression. They come from one person, on whose handwriting the reader had practised, and wrong capitals are not counted. The words were judged afterwards by what was evidently meant.
+
+The details are in [the package's own description](../package/README.md#on-a-real-messagepad-2100).
 
 ## Limits
 
@@ -215,7 +234,7 @@ How long a word takes there has not been measured yet. It also has to be checked
 3. **Comparing new words with your own earlier ones.** This idea goes back to the early 1980s.
 4. **Finding the words itself,** and telling writing from drawing. This is the biggest step towards replacing Rosetta.
 5. **Testing with other people.** A small Newton app, the [Writing Collector](https://github.com/shaarkster/writing-collector), has been made, which people could use to give samples of their writing.
-6. **Trying it on a real MessagePad 2100.**
+6. **More testing on real MessagePads:** other people, other Newtons, and longer use. The first try is [described above](#apple-messagepad-2100).
 7. **Checking a word against your own letters.** You write the alphabet once, and the best guesses are drawn in your letters and compared with the ink. Tested, not built, and put aside until other people use the reader or close calls prove common: [The written alphabet](written-alphabet.md).
 8. **Using Rosetta's doubts about each letter,** and marking doubtful words. What was tried, what to do next and other ideas that can be tested quickly: [Quick ideas](quick-ideas.md).
 

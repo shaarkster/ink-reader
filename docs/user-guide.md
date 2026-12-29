@@ -13,7 +13,8 @@ Ink Reader helps a Newton read handwriting. The Newton's own reader, Rosetta, re
 | Where | Does it work? |
 |---|---|
 | The Einstein emulator, with the US ROM of Newton OS 2.1 (717006) | Yes |
-| A real MessagePad 2000 or 2100 | **Not tried yet** |
+| A real MessagePad 2100 with that same ROM | Yes, on the one it was tried on. **Use only a package built on or after 29 December 2026:** older ones garble words and can freeze the Newton |
+| A real MessagePad 2000, or one upgraded to a 2100 | Not tried yet |
 | Any other Newton, or another language's ROM | No. The package checks this first and changes nothing |
 | newton-re (a rebuilt version of the Newton software) | No. It has an ink reader of its own built in: do not install this package there |
 
@@ -24,7 +25,7 @@ The package takes about 150 KB, and usually about 65 KB of memory while it reads
 1. If an older Ink Reader (or "Rosetta + Ink", its earlier name) is installed, remove it first ([Remove it](#remove-it)).
 2. Install the package on the **internal store**, not on a card. If a card is pulled out, the package goes with it.
    - **In Einstein:** click **Install Package** and choose the file. Use the file whose name ends in `-einstein.pkg`.
-   - **On a real Newton:** install the file as you would any other package.
+   - **On a real Newton:** install the file as you would any other package. Use the file whose name does **not** end in `-einstein.pkg`.
 
 ## Switch it on
 
@@ -73,7 +74,7 @@ There is more in [About the ink reader](about.md).
 ## What to expect
 
 - **Fewer mistakes, not none.** On 1,801 words by four people whose writing it had never seen, Rosetta alone read 61% correctly, and the two together 87%. Your own result may be better or worse.
-- **A short wait.** In Einstein on a laptop, a word it checks typically takes a little under a second. How long a real MessagePad takes is not known yet.
+- **A short wait.** On a real MessagePad 2100, a word it checks typically takes 0.15 seconds, and a long one up to about 0.6. In Einstein it depends on the computer.
 - **Corrections work as before.** Tap a word twice to see the other guesses.
 - **Now and then it changes a word that Rosetta had right.**
 
@@ -136,4 +137,5 @@ Rosetta then reads alone, as before. The log is deleted with the package. Notes 
 | "No words are logged yet." | Tick **Log handwriting** and write something first |
 | "Not all the words could be copied." | Free some space, then try fewer words. The log is still there |
 | The Newton says a package of the same name is already installed | Remove the old one first |
+| Words turn into nonsense, or the Newton freezes with the busy sign showing | The package may be one from before 29 December 2026. Reset the Newton, remove the package, and install a newer one |
 | Words are read worse than before | Untick **Read with Rosetta and Ink**. Rosetta then reads alone |
