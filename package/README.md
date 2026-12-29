@@ -11,7 +11,30 @@ on, and then stays on after a restart.
 `--no-letters` leaves out [My Letters](#my-letters), about 17 KB.
 The package is `InkReader:cmrichmond`, version 1. Delete the one a Newton has
 before you install another of the same version.
-`build.py` lists the other options.
+`build.py` lists the other options. The same compiler also builds a small
+program for this computer, which needs its C library.
+
+## The self-test
+
+Before it takes over from Rosetta, when you switch it on and after each
+restart while it is on, Ink Reader reads a made-up word built into the package
+and compares the answer, every guess and score, with the one this computer got
+when it built the package (`selftest.inc`, `build.py`). The same: it switches
+on, and you see nothing. Otherwise it stays off and says why:
+
+- the answer is wrong, or the test stopped with an error (then up to some 60 KB of memory is
+  not given back until a restart);
+- there is not enough memory to try (it tries again after the next restart);
+- the test never finished last time, because the Newton froze or was reset
+  while it ran (tick the box to try again).
+
+**What it does not see:** the Newton's own word lists (it reads with three
+made-up words, so the lists in ROM are checked by their sum alone), the
+comparison with My Letters, cutting joined words, and damage to the parts of
+the network this word does not use (mostly letters it cannot spell). A fault
+that shows only now and then may pass. Whether it catches the fault that
+garbled words on a real MessagePad 2100 is not proved: that shows only on the
+machine itself.
 
 ## Log handwriting
 

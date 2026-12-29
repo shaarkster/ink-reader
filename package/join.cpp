@@ -6,6 +6,7 @@
 // anywhere because it stands in front of Rosetta's object (whose +4, TProtocol::Become's, leads to it; PassTable sends every call on). No code
 // is put in RAM: the StrongARM's caches would not notice.
 //   Install(network, words) ==> 1, 2 (was in place) or a refusal, under 0; Remove() ==> 1, 0 (was not) or a refusal
+//   Before Install changes anything it reads a made-up word (selftest.inc): -7, the answer is not the known one; -8, no memory to try
 //   Seen(n, text), in a trial's build alone (TRIAL) ==> how many words so far; in the 128 bytes of `text` the nth's "Rosetta's<0>", at 40 ours,
 //   at 80 the one chosen, at 120 what became of it (kLeft...) and the strokes with, from bit 16, the sixtieths it took, 32 bits each
 //   UseLetters(letters) and Stroke(unit, left, top, side, letter), unless built without (LETTERS): the writer's own, to choose by (letters.inc)
@@ -411,6 +412,28 @@ Hook(char** words, UniChar* scores, Word strokes, Word count)
 	else on((char**) list, with, strokes, m);
 }
 
+#include "selftest.inc"
+
+// The made-up word read as a written one is, but from made-up lists: the ROM's (checked by their sum) are not walked ==> 1, or Install's refusal
+static long
+SelfTest(Join* join)
+{
+	WholePoint* points = Rom<WholePoint*>(kNewPtr, (Word) (kTestPoints * sizeof(WholePoint)));
+	if (points == nullptr) return -8;
+	long counts[kTestStrokes];
+	const long strokes = TestInk(points, counts);
+	const SmallWords rom = join->fWords;
+	TestWords(&join->fWords);
+	WholeWord ours[kTestGuesses];
+	long most = kMostCurves;
+	Word what;
+	const long n = ReadPoints(join, points, counts, strokes, ours, kTestGuesses, &most, &what);
+	join->fWords = rom;
+	const long result = what == kNoRoom ? -8 : TestSum(ours, n) == TEST_SUM ? 1 : -7;
+	Rom<void>(kDisposPtr, points);
+	return result;
+}
+
 
 /*---- for the package's script ----*/
 
@@ -431,7 +454,7 @@ Install(RefArg, RefArg network)
 	int32_t why = 1;
 	if (!OpenWhole(&j->fNetwork, n, (size_t) Rom<long>(kLength, network->ref))) why = -3;
 	else if (!OpenSmallWords(&j->fWords, rom)) why = -4;
-	else if (!HandOver(kRosCheckWords, (Word) Hook)) why = -5;
+	else if ((why = (int32_t) SelfTest(j)) == 1 && !HandOver(kRosCheckWords, (Word) Hook)) why = -5;
 	if (why == 1) { *(Word*) (object + 4) = (Word) j; return MakeInt(1); }
 	Rom<void>(kUnlockRefArg, &network); Rom<void>(kDisposPtr, (void*) j);
 	return MakeInt(why);

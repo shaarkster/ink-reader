@@ -14,6 +14,7 @@ __asm__(".section .start,\"ax\"\n.global _start\n_start: ldr sp, =0x7000000\n bl
 #endif
 #pragma clang diagnostic ignored "-Wunused-function"
 #include "../package/letters.inc"
+#include "../package/selftest.inc"
 
 static uint32_t gSeed = 1;
 static uint32_t		Any(uint32_t below)		{ gSeed ^= gSeed << 13; gSeed ^= gSeed >> 17; gSeed ^= gSeed << 5; return (uint32_t) ((uint64_t) gSeed * below >> 32); }
@@ -88,7 +89,7 @@ Run()
 		while (root * root < (i * 16 + 8) * 256) root++;
 		roots[i] = (uint16_t) root;
 	}
-	uint32_t sums[5] = {};			// networks and readings, curves, texts and scores, moves, comparisons
+	uint32_t sums[6] = {};			// networks and readings, curves, texts and scores, moves, comparisons, the self-test
 	const struct { int fLetters, fHidden, fLayers; } sizes[] = { { 79, 64, 3 }, { 78, 33, 2 }, { 5, 6, 1 } };
 	for (const auto& size : sizes)
 	{
@@ -136,6 +137,21 @@ Run()
 				Add(sums + 4, (uint32_t) Between(steps[0], moves[0], steps[1], moves[1], (int32_t*) gRoom, roots, far - 1));
 			}
 		}
+	}
+	// the self-test, as build.py's computer and the Newton each work it out, with the last network
+	{
+		WholeNetwork net;
+		const size_t bytes = (size_t) (MakeNetwork(network, 79, 64, 3) - network);
+		OpenWhole(&net, network, bytes);
+		SmallWords test;
+		TestWords(&test);
+		long counts[kTestStrokes];
+		const long strokes = TestInk(points, counts);
+		int32_t* curves = (int32_t*) gRoom;
+		const long n = WholeCurves(points, counts, strokes, curves, 128, gRoom + 128 * kCurveNumbers / 2, 2048);
+		WholeWord out[kTestGuesses];
+		const long found = ReadSmall(&net, &test, curves, n, gRoom + 128 * kCurveNumbers / 2, out, kTestGuesses);
+		sums[5] = TestSum(out, found);
 	}
 	char* c = line;
 	for (uint32_t sum : sums)

@@ -39,7 +39,7 @@ The same page is in the Newton's own **Prefs**, in the list under **Ink Reader**
 
 | | |
 |---|---|
-| **Read with Rosetta and Ink** | Switches the ink reader on. It is off until you tick it, and then stays on, also after a restart |
+| **Read with Rosetta and Ink** | Switches the ink reader on. It is off until you tick it, and then stays on, also after a restart. Each time, it first tests itself for a moment |
 | **Log handwriting** | Keeps what you write, so that you can send in the misread words. **This may include private information, such as passwords.** **Switching the Newton off and on does not stop it**, nor does quitting Einstein: untick it when you are done. Only a reset does that by itself. Leave it off for everyday use |
 | **Send words...** | Copies misread words into a note ([Help improve it](#help-improve-it)). Beside it is how many words are logged |
 | **Use my letters to help check words** | Compares close guesses with your own letters ([Write your letters](#write-your-letters)). The **?** beside it explains it briefly. An experiment, and off until you tick it |
@@ -132,6 +132,9 @@ Rosetta then reads alone, as before. The log is deleted with the package. Notes 
 | What you see | What to do |
 |---|---|
 | "This Newton's Rosetta is not as expected, so nothing was changed." | This Newton has another ROM than the package was made for. Remove the package |
+| "Ink Reader does not work correctly on this Newton, so it was not switched on." | Its self-test failed: before it switches on, it reads a built-in word and compares the answer with the right one. Restart the Newton and try once more. If it says so again, remove the package |
+| "Ink Reader's test did not finish last time, so it was not switched on." | The Newton froze or was reset during the self-test. If it was only reset, tick **Read with Rosetta and Ink** again. If it froze, remove the package |
+| "There is not enough memory to test Ink Reader, so it was not switched on." | Close other applications and tick the box again |
 | "Switch on the reading first." | Tick **Read with Rosetta and Ink** before **Log handwriting** |
 | "There is not enough memory for a log." | Close other applications and try again |
 | "No words are logged yet." | Tick **Log handwriting** and write something first |

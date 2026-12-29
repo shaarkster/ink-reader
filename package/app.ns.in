@@ -18,7 +18,16 @@ ijInstall := func(partFrame)
           local app := GetRoot().|InkReader:cmrichmond|;
           @TEST@
           if app then RegPrefs('|InkReader:cmrichmond|, app.pagePanel);
-          if app and GetUserConfig('inkReaderOn) then app:Turn(true);
+          if app and GetUserConfig('inkReaderTesting) then
+            begin		// the last test never ended
+              SetUserConfig('inkReaderOn, nil); app:Testing(nil);
+              GetRoot():Notify(3, "Ink Reader", brief("Ink Reader's test did not finish last time, so it was not switched on."));
+            end
+          else if app and GetUserConfig('inkReaderOn) then
+            begin
+              local r := app:Turn(true);
+              if r = -7 or r = -8 then app:Refused(r);
+            end;
         end
       onexception |evt.ex| do Print("join: error " & CurrentException().name & " " & CurrentException().error);
     end, nil, 2000);
@@ -39,11 +48,14 @@ ijRemove := func(partFrame)
 ijLater := func(turn) begin local app := GetRoot().|InkReader:cmrichmond|; if app then app:WatchLog(turn); end;
 // Deleted by its owner: what was logged goes too; and once words are copied (CopyWords)
 ijDelete := func()
+  begin
+  SetUserConfig('inkReaderTesting, nil);		// (a package put in later must not meet it)
   foreach store in GetStores() do
     begin
       local soup := store:GetSoup("InkReader:cmrichmond");
       if soup and not store:IsReadOnly() then begin soup:RemoveFromStoreXmit(nil); Print("join: log deleted " & (if store:GetSoup("InkReader:cmrichmond") then "no" else "yes")); end;
     end;
+  end;
 // Never shown: what the icon, the page in the Prefs and the slip share
 ijBase := {@MINE@viewClass: 74, viewFlags: 0, viewBounds: {left: 0, top: 0, right: 0, bottom: 0}, appSymbol: '|InkReader:cmrichmond|, noBackdrop: true,
   on: ijOn, off: ijOff, keep: ijLog, network: ijNet, pagePanel: ijPanel, page: nil, sendSlip: ijSend, sendView: nil, forget: ijDelete,
@@ -85,12 +97,41 @@ ijBase := {@MINE@viewClass: 74, viewFlags: 0, viewBounds: {left: 0, top: 0, righ
       if r > 0 then :WatchLog(logTurn);
       return r;
     end,
-  // ==> whether it is as asked
+  // the mark that a test is going on; it, and inkReaderOn, are written to the store at once (FlushUserConfig would do it later: too late if the
+  // Newton freezes). If they cannot be, the store being full, say, the test is made all the same
+  Testing: func(mark)
+    begin
+      SetUserConfig('inkReaderTesting, mark);
+      try EntryChangeXmit(userConfiguration, nil) onexception |evt.ex| do nil;
+    end,
+  // ==> join.cpp's answer: under 0, it is not as asked. Should switching on freeze the Newton (its test reads a word), the mark left in
+  // inkReaderTesting keeps it from being tried at every restart
   Turn: func(want)
     begin
-      local f := if want then on else off, r := call f with (network);
+      local f := if want then on else off, r;
+      if want then
+        begin
+          :Testing(true);
+          try r := call f with (network)
+          onexception |evt.ex| do
+            begin
+              Print("join: test error " & CurrentException().name & " " & CurrentException().error);
+              r := -7;		// (nothing was changed: that comes after the test)
+            end;
+          :Testing(nil);
+        end
+      else r := call f with (network);
       Print("join: turn " & (if want then "on " else "off ") & r);
-@GIVE@      return r >= 0;
+@GIVE@      return r;
+    end,
+  // why it was not switched on
+  Refused: func(r)
+    begin
+      if r = -7 then begin SetUserConfig('inkReaderOn, nil); :Testing(nil); end;
+      GetRoot():Notify(3, "Ink Reader",
+        if r = -7 then brief("Ink Reader does not work correctly on this Newton, so it was not switched on.")
+        else if r = -8 then brief("There is not enough memory to test Ink Reader, so it was not switched on.")
+        else brief("This Newton's Rosetta is not as expected, so nothing was changed."));
     end,
   // the slip for sending misread words. The log stands still while it is open: what is written there is not logged, and no word moves
   OpenSend: func()
@@ -166,9 +207,10 @@ ijChoice := {_proto: @protoCheckBox, text: "Read with Rosetta and Ink", viewJust
     begin
       if not viewValue then logChoice:SetCheck(nil);
       SetUserConfig('inkReaderOn, viewValue);
-      if not GetRoot().|InkReader:cmrichmond|:Turn(viewValue) and viewValue then
+      local app := GetRoot().|InkReader:cmrichmond|, r := app:Turn(viewValue);
+      if r < 0 and viewValue then
         begin
-          GetRoot():Notify(3, "Ink Reader", brief("This Newton's Rosetta is not as expected, so nothing was changed."));
+          app:Refused(r);
           AddDeferredSend(self, 'SetCheck, [nil]);
         end;
     end};

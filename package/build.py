@@ -2,7 +2,8 @@
 """Build the package "Ink Reader" (package/README.md).
 
 Purpose
-    Compiles the small reader and join.cpp for the Newton's processor, checks
+    Reads the self-test's word on this computer (selftest.inc), compiles the
+    small reader and join.cpp for the Newton's processor, checks
     that the code can run from wherever the package lies, and packs it with a
     network and the script app.ns.in.  The words are the Newton's own, in its ROM.
 Inputs
@@ -87,9 +88,18 @@ def linked(elf):
     return elf[text[4]:text[4] + text[5]], places
 
 
-def machine_code(clang, linker, einstein, trial=False, letters=True):
+def test_sum(clang, network):
+    """==> what the self-test (selftest.inc) must find with this network: this computer's reading, from the package's own sources."""
+    with tempfile.TemporaryDirectory() as tmp:
+        program, file = Path(tmp) / 'selftest', Path(tmp) / 'network.bin'
+        file.write_bytes(network)
+        run(*clang, '-std=c++17', '-O1', '-fwrapv', HERE / 'selftest.cpp', ROOT / 'small' / 'SmallReader.cpp', '-o', program)
+        return int(run(program, file).split()[0], 16)
+
+
+def machine_code(clang, linker, einstein, expected, trial=False, letters=True):
     """==> the code, and the places of ENTRIES in it."""
-    flags = FLAGS + ['-DFOR_EINSTEIN'] * einstein + ['-DTRIAL'] * trial + ['-DLETTERS'] * letters
+    flags = FLAGS + ['-DFOR_EINSTEIN'] * einstein + ['-DTRIAL'] * trial + ['-DLETTERS'] * letters + ['-DTEST_SUM=%#xu' % expected]
     entries = ENTRIES + ('UseLetters', 'Stroke') * letters + ('Seen',) * trial
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
@@ -156,7 +166,9 @@ def main():
         sys.exit('build.py: %s' % e)
     if network[:8] != b'NINK\0\0\0\6' :
         sys.exit('build.py: not a small network (tools/small_model.py)')
-    code, places = machine_code(shlex.split(a.clang), shlex.split(a.linker), a.einstein, a.test is not None, not a.no_letters)
+    clang = shlex.split(a.clang)
+    expected = test_sum(clang, network)
+    code, places = machine_code(clang, shlex.split(a.linker), a.einstein, expected, a.test is not None, not a.no_letters)
     try:
         data = package(code, places, network, test=a.test, end=a.end, space=a.space)
     except ScriptError as e:
