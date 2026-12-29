@@ -148,17 +148,12 @@ MakeSteps(const int32_t* moves, long n, Step* to)
 enum { kRoots = 3400, kTooFar = 1 << 28 };				// (128^2 + 64^2 + ... are 53,248 at most, by sixteens)
 
 __attribute__((always_inline)) static inline int32_t
-Apart(int32_t height, int32_t right, int32_t down, Step a, Step b, const uint16_t* roots)		// (the first three are a's)
+Apart(int32_t height, int32_t right, int32_t down, Step a, Step b, const UShort* roots)		// (the first three are a's)
 {
 	const int32_t h = (int32_t) (b >> 24) - height, x = ((int32_t) (b << 8) >> 24) - right, y = ((int32_t) (b << 16) >> 24) - down;
 	uint32_t d = (uint32_t) (h * h + x * x + y * y);
 	if (((a ^ b) & 1) != 0) d += 4096;
-	const uint16_t* const p = roots + (d >> 4);
-#if defined(FOR_EINSTEIN) && defined(__arm__)
-	int32_t v; __asm__("ldrh %0, [%1]" : "=r"(v) : "r"(p), "m"(*p)); return v;		// (Einstein has it not with a register for the offset)
-#else
-	return *p;
-#endif
+	return roots[d >> 4];
 }
 #define OF(a)	(int32_t) ((a) >> 24), (int32_t) ((a) << 8) >> 24, (int32_t) ((a) << 16) >> 24, a
 
@@ -166,7 +161,7 @@ Apart(int32_t height, int32_t right, int32_t down, Step a, Step b, const uint16_
 // of both: 1024 is 1; kTooFar if it is over `most`. Room in `row` for n + 2. Only the ways that may still end under it are
 // gone on with: in each row the places from `first` to `last`, and those they lead to. (By itself: within Better it had too few registers)
 __attribute__((noinline)) static int32_t
-Between(const Step* a, long m, const Step* b, long n, int32_t* row, const uint16_t* roots, int32_t most)
+Between(const Step* a, long m, const Step* b, long n, int32_t* row, const UShort* roots, int32_t most)
 {
 	const int32_t steps = (int32_t) (m + n);
 	int32_t over = kTooFar;
@@ -231,7 +226,7 @@ struct Comparing
 	int32_t*		fMoves;
 	int32_t*		fRow;
 	WholePoint*		fPoints;
-	uint16_t*		fRoots;
+	UShort*			fRoots;
 };
 
 static size_t
@@ -246,7 +241,7 @@ BeginComparing(Comparing* c, const Letters* letters, const int32_t* moves, long 
 {
 	c->fLetters = letters; c->fSteps = steps; c->fMost = most;
 	c->fMoves = (int32_t*) room; c->fRow = c->fMoves + 3 * most; c->fPoints = (WholePoint*) (c->fRow + most + 2);
-	c->fInk = (Step*) (c->fPoints + kMostDrawnPoints); c->fDrawn = c->fInk + steps; c->fRoots = (uint16_t*) (c->fDrawn + most);
+	c->fInk = (Step*) (c->fPoints + kMostDrawnPoints); c->fDrawn = c->fInk + steps; c->fRoots = (UShort*) (c->fDrawn + most);
 	MakeSteps(moves, steps, c->fInk);
 	uint32_t root = 0;
 	for (uint32_t i = 0; i < kRoots; i++) { while (root * root < (i * 16 + 8) * 256) root++; c->fRoots[i] = (uint16_t) root; }		// (16 times the root)

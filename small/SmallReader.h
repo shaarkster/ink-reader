@@ -11,6 +11,23 @@ struct WholeWord	{ char fText[72]; int32_t fScore; };	// natural logarithm * 655
 // The words: Apple's own lists where they lie in the ROM (US 2.1, 717006), so none are given away. How common a word is comes with them: 1 for
 // listed, 2 to 4 for the frequent ones.
 enum { kWordLists = 3, kMostPlaces = 8 };
+// Two bytes in memory. A Newton's processor has loads and stores of 16 bits, but its memory, made for the ARM 610, takes only bytes and words: such a
+// store that is not in the cache spoils what is there. (Apple's ROM has none; build.py lets none through.)
+#if defined(__ARMEB__)
+template<class T> struct alignas(2) TwoBytes
+{
+	uint8_t fHigh, fLow;
+	TwoBytes() = default;
+	inline TwoBytes(const TwoBytes& o)			{ *this = (int32_t) (T) o; }
+	inline TwoBytes& operator=(const TwoBytes& o)	{ return *this = (int32_t) (T) o; }
+	inline operator T() const					{ const uint8_t* p = &fHigh; __asm__("" : "+r"(p)); return (T) (p[0] << 8 | p[1]); }	// (so that the two are not made one)
+	inline TwoBytes& operator=(int32_t v)		{ uint8_t* p = &fHigh; __asm__("" : "+r"(p)); p[0] = (uint8_t) (v >> 8); p[1] = (uint8_t) v; return *this; }
+};
+typedef TwoBytes<int16_t> Short; typedef TwoBytes<uint16_t> UShort;
+#else
+typedef int16_t Short; typedef uint16_t UShort;
+#endif
+
 struct SmallWords	{ const uint8_t* fLists[kWordLists]; };
 const size_t	kRomNeeded = 0x70c21d;		// how much of the ROM is looked at
 bool	OpenSmallWords(SmallWords* words, const uint8_t* rom);

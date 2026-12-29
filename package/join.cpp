@@ -15,7 +15,7 @@
 // What cannot be read (no memory, too long, not a field for words) is left as Rosetta has it, and so is a password (WritingPassword): that is not
 // logged or remembered either.
 #include "../small/SmallReader.h"
-typedef uint32_t Word; typedef int32_t Ref; typedef uint8_t Byte; typedef uint16_t UniChar;
+typedef uint32_t Word; typedef int32_t Ref; typedef uint8_t Byte; typedef UShort UniChar;
 struct RefHandle { Ref ref; Word stackPos; }; typedef RefHandle* const& RefArg;
 #define HIDDEN extern "C" __attribute__((visibility("hidden")))
 
@@ -248,7 +248,7 @@ LogWord(Log* log, Word self, Word number, char** words, const UniChar* scores, W
 	PutText(log, told->fChosen);
 	for (Word i = 0; i < count; i++) { Put(log, scores[i]); PutText(log, words[i]); }
 	for (long i = 0; i < n; i++) { Put(log, (Word) ours[i].fScore); PutText(log, ours[i].fText); }
-	Word strokes = told->fStrokes & 0xffff, points = 0;
+	Word strokes = At((Word) &told->fStrokes) & 0xffff, points = 0;		// (At: else it is read as a halfword)
 	const Word group = Group(self, &strokes);
 	for (Word i = 0; group != 0 && i < strokes; i++)
 	{

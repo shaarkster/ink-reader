@@ -42,8 +42,10 @@ DATE = 3880828800        # 2026-12-23, in seconds from 1904: fixed, so a build c
 ENDS = {'remove': 'foreach p in GetPackages() do if StrEqual(p.title, "InkReader:cmrichmond") then '
                   'begin Print("join: removing"); SafeRemovePackage(p.id) end',
         'off': 'app:Turn(nil)', 'stay': ''}
-# long multiplications; halfwords and signed bytes with a register for the offset
-NOT_IN_EINSTEIN = re.compile(r'\b(?:[us]m(?:ull|lal)\w*|(?:ldr|str)\w*(?:sh|sb|h)\s+\w+, \[\w+, -?r).*')
+# long multiplications; signed bytes with a register for the offset
+NOT_IN_EINSTEIN = re.compile(r'\b(?:[us]m(?:ull|lal)\w*|(?:ldr|str)\w*sb\s+\w+, \[\w+, -?r).*')
+# halfwords: the StrongARM has them, but the Newton's memory takes only bytes and words (TwoBytes in ../small/SmallReader.h)
+NOT_IN_NEWTON = re.compile(r'\b(?:ldr|str)(?:eq|ne|[hc]s|lo|[hl][ios]|mi|pl|v[sc]|[gl][et])?s?h\s.*')
 
 
 def run(*command):
@@ -95,10 +97,11 @@ def machine_code(clang, linker, einstein, trial=False, letters=True):
         for source in (HERE / 'join.cpp', ROOT / 'small' / 'SmallReader.cpp'):
             objects.append(tmp / (source.stem + '.o'))
             run(*clang, *flags, *SMALLER.get(source.stem, []), '-c', source, '-o', objects[-1])
-            if einstein:
-                bad = NOT_IN_EINSTEIN.findall(run(*clang, *flags, *SMALLER.get(source.stem, []), '-S', source, '-o', '-').decode())
+            text = run(*clang, *flags, *SMALLER.get(source.stem, []), '-S', source, '-o', '-').decode()
+            for name, which in (('a Newton', NOT_IN_NEWTON),) + (('Einstein', NOT_IN_EINSTEIN),) * einstein:
+                bad = which.findall(text)
                 if bad:
-                    sys.exit('build.py: %s: instructions Einstein has not: %s' % (source.name, bad[:5]))
+                    sys.exit('build.py: %s: instructions %s has not: %s' % (source.name, name, bad[:5]))
         (tmp / 'flat.ld').write_text(LAYOUT)
         keep = [x for e in entries[1:] for x in ('-u', e)]
         run(*linker, '-T', tmp / 'flat.ld', '--emit-relocs', '--gc-sections', '-e', entries[0], *keep, *objects, '-o', tmp / 'join.elf')

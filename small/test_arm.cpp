@@ -75,7 +75,7 @@ Run()
 	static WholePoint points[8 * 40];
 	static int32_t rows[2][3 * 400];
 	static Step steps[2][400];
-	static uint16_t roots[kRoots];
+	static UShort roots[kRoots];
 	// the words: any 60 of O, X, o and x, each with an A before it, in the order of their bytes (as in test_SmallReader.cpp)
 	uint8_t* t = tree;
 	*t++ = 'a', *t++ = 7;

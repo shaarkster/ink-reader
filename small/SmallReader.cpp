@@ -21,15 +21,13 @@ const Whole	kLowest			= -(1 << 26);	// of one letter at one move
 static inline long		Fours(long n)					{ return (n + 3) / 4; }
 // (n + 4) / 5, for n to 1019: a division would need SMULL. By itself: clang 18 -O2, for ARM, took Fives(2 * h) for Fives(h) in OpenWhole's loop
 __attribute__((noinline)) static long	Fives(long n)			{ return (n + 4) * 205 >> 10; }
-#if defined(FOR_EINSTEIN) && defined(__arm__)		// Einstein has not halfword and signed byte loads and stores with a register for the offset
-static inline Whole		Load(const int16_t* p)			{ Whole v; __asm__("ldrsh %0, [%1]" : "=r"(v) : "r"(p), "m"(*p)); return v; }
+#if defined(FOR_EINSTEIN) && defined(__arm__)		// Einstein has not signed byte loads with a register for the offset
 static inline Whole		Load(const int8_t* p)			{ Whole v; __asm__("ldrsb %0, [%1]" : "=r"(v) : "r"(p), "m"(*p)); return v; }
-static inline void		Store(int16_t* p, Whole v)		{ __asm__("strh %2, [%1]" : "=m"(*p) : "r"(p), "r"(v)); }
 #else
-static inline Whole		Load(const int16_t* p)			{ return *p; }
 static inline Whole		Load(const int8_t* p)			{ return *p; }
-static inline void		Store(int16_t* p, Whole v)		{ *p = (int16_t) v; }
 #endif
+static inline Whole		Load(const Short* p)			{ return *p; }
+static inline void		Store(Short* p, Whole v)		{ *p = (int16_t) v; }
 static inline Whole		Long(const uint8_t* p)
 {
 #if defined(__ARMEB__)
@@ -45,14 +43,7 @@ static inline Whole		Long4(const uint8_t* p)			{ return *(const Whole*) p; }
 #else
 static inline Whole		Long4(const uint8_t* p)			{ return Long(p); }
 #endif
-static inline Whole		Load(const uint16_t* p)
-{
-#if defined(FOR_EINSTEIN) && defined(__arm__)
-	Whole v; __asm__("ldrh %0, [%1]" : "=r"(v) : "r"(p), "m"(*p)); return v;
-#else
-	return *p;
-#endif
-}
+static inline Whole		Load(const uint16_t* p)			{ return *(const UShort*) p; }
 #if defined(__ARMEB__)
 static inline Whole		Short2(const uint8_t* p)		{ return Load((const uint16_t*) p); }
 #else
@@ -239,7 +230,7 @@ AddFives(Whole* to, const uint8_t* codes, const Whole* values, Whole* counted, l
 
 // `kept`, if there is room: the way forwards leaves there what the inputs give the way back, for each move
 static void
-RunWay(const uint8_t* codes, const Whole* moves, const int16_t* in, long inputs, long h, long frames, bool backwards, int16_t* out, Whole* work, Whole* kept)
+RunWay(const uint8_t* codes, const Whole* moves, const Short* in, long inputs, long h, long frames, bool backwards, Short* out, Whole* work, Whole* kept)
 {
 	const long wide = 4 * h;
 	const uint8_t* byHidden = codes + wide * (in == NULL ? inputs : Fives(inputs));
@@ -300,7 +291,7 @@ RunWay(const uint8_t* codes, const Whole* moves, const int16_t* in, long inputs,
 
 // the letters' chances at one move
 static void
-LetterRow(const WholeNetwork* net, const uint8_t* last, const int16_t* hidden, Whole* row)
+LetterRow(const WholeNetwork* net, const uint8_t* last, const Short* hidden, Whole* row)
 {
 	const long wide = 2 * net->fHidden, letters = net->fLetters + 1;
 	const int8_t* weights = (const int8_t*) last;
@@ -518,7 +509,13 @@ NextPlaces(const SmallWords* words, const uint32_t* from, long count, char lette
 
 // The beginnings of words met while one is read, looked up once while they are in the running: 0 is the empty one
 const long	kMostPrefixes = 512, kMostHeld = 2048, kSteps = 2048;
-struct Prefix	{ uint16_t fFirst; uint8_t fCount, fCommon; };
+struct alignas(4) Prefix
+{
+	UShort fFirst; uint8_t fCount, fCommon;
+	Prefix() = default;
+	Prefix(const Prefix& p)				{ memcpy((void*) this, &p, 4); }	// (as one word: else the two bytes are moved as a halfword)
+	Prefix& operator=(const Prefix& p)	{ memcpy((void*) this, &p, 4); return *this; }
+};
 struct Prefixes
 {
 	Prefix		fAll[kMostPrefixes];
@@ -548,7 +545,7 @@ Child(const SmallWords* words, Prefixes* all, long node, char letter)		// 0 for 
 		{
 			to = all->fCount++;
 			Prefix& p = all->fAll[to];
-			Store((int16_t*) &p.fFirst, (Whole) all->fHeld);
+			Store((Short*) &p.fFirst, (Whole) all->fHeld);
 			p.fCount = (uint8_t) n; p.fCommon = (uint8_t) common;
 			all->fHeld += n;
 		}
@@ -586,7 +583,7 @@ DecadeBonus(const Beginning& b, char letter)		// 0: none
 struct Next				// what may be the next ones
 {
 	Whole	fLetter;
-	int16_t	fNode;				// (under kMostPrefixes)
+	Short	fNode;				// (under kMostPrefixes)
 	uint8_t	fFrom, fColumn;		// which of the beam, and 64 times the kind; its letter more, column 0 for none: then it has fBlank[From()] too
 	int		From() const		{ return fFrom & 63; }
 	int		Kind() const		{ return fFrom >> 6; }
@@ -602,7 +599,7 @@ struct Search
 	Next		fNew[kMostNew];
 	Whole		fBlank[kBeam];
 	int32_t		fCount;
-	int16_t		fHash[kHashSize], fMore[kMostNew];		// the last new one of each hash, and the one before each
+	Short		fHash[kHashSize], fMore[kMostNew];		// the last new one of each hash, and the one before each
 
 	Whole		Blank(const Next& n) const	{ return n.fColumn == 0 ? fBlank[n.From()] : kNever; }
 	Whole		Chance(const Next& n) const	{ return n.fColumn == 0 ? AddChances(fBlank[n.From()], n.fLetter) : n.fLetter; }
@@ -630,7 +627,7 @@ struct Search
 		const uint32_t text = Hash(b, column);
 		// (in a word the text says which place it is: its number may be another since Tidy)
 		const uint32_t hash = (text ^ (uint32_t) (kind * 31 + (kind == kInWord ? 0 : node))) * 2654435761u;
-		int16_t* const last = fHash + (hash ^ hash >> 15) % kHashSize;
+		Short* const last = fHash + (hash ^ hash >> 15) % kHashSize;
 		for (Whole i = Load(last); i >= 0; i = Load(fMore + i))
 		{
 			Next& n = fNew[i];
@@ -672,7 +669,7 @@ Tidy(Prefixes* all, Beginning* beam, long held)
 			for (long j = 0; j < p.fCount; j++)
 				all->fPlaces[places + j] = all->fPlaces[p.fFirst + j];
 			Prefix& to = all->fAll[count];
-			Store((int16_t*) &to.fFirst, (Whole) places);
+			Store((Short*) &to.fFirst, (Whole) places);
 			to.fCount = p.fCount;
 			to.fCommon = p.fCommon;
 			places += p.fCount;
@@ -691,23 +688,23 @@ size_t
 SmallRoom(const WholeNetwork* net, long curves)
 {
 	const size_t h = (size_t) net->fHidden;
-	const size_t states = (size_t) curves * 2 * h * sizeof(int16_t), search = sizeof(Search) + sizeof(Prefixes), network = (19 * h + kSums) * sizeof(Whole) + states;
+	const size_t states = (size_t) curves * 2 * h * sizeof(Short), search = sizeof(Search) + sizeof(Prefixes), network = (19 * h + kSums) * sizeof(Whole) + states;
 	return (search > network ? search : network) + 128 * sizeof(Whole) + states + 8;		// (the search begins when the network is done)
 }
 
 // ==> the last layer's states, in `a`
-static const int16_t*
-HiddenRows(const WholeNetwork* net, const Whole* moves, long frames, int16_t* a, int16_t* b, Whole* work, Whole* kept, const uint8_t** last)
+static const Short*
+HiddenRows(const WholeNetwork* net, const Whole* moves, long frames, Short* a, Short* b, Whole* work, Whole* kept, const uint8_t** last)
 {
 	if (net->fLayers % 2 == 0)
 	{
-		int16_t* c = a;
+		Short* c = a;
 		a = b;
 		b = c;
 	}
 	const long h = net->fHidden;
 	const uint8_t* p = net->fBytes;
-	const int16_t* in = NULL;
+	const Short* in = NULL;
 	for (long layer = 0; layer < net->fLayers; layer++)
 	{
 		const long inputs = layer == 0 ? kInputs : 2 * h;
@@ -716,7 +713,7 @@ HiddenRows(const WholeNetwork* net, const Whole* moves, long frames, int16_t* a,
 		p += 2 * WaySize(inputs, h);
 		in = a;
 		a = b;
-		b = (int16_t*) in;
+		b = (Short*) in;
 	}
 	*last = p;
 	return in;
@@ -730,14 +727,14 @@ ReadSmall(const WholeNetwork* net, const SmallWords* words, const Whole* moves, 
 	Search* search = (Search*) memory;
 	Prefixes* prefixes = (Prefixes*) (search + 1);
 	// the network's room and the search's are the same one; the last layer's states and the letters' row lie after it
-	const size_t states = (size_t) frames * 2 * h * sizeof(int16_t);
-	int16_t* hidden = (int16_t*) ((uint8_t*) memory + SmallRoom(net, frames) - 8 - states);
+	const size_t states = (size_t) frames * 2 * h * sizeof(Short);
+	Short* hidden = (Short*) ((uint8_t*) memory + SmallRoom(net, frames) - 8 - states);
 	Whole* row = (Whole*) hidden - 128;
 	Whole* work = (Whole*) memory;
 	const uint8_t* last;
 	// (the search's room is the larger: for most words, what lies over is enough to keep one way's sums in)
 	Whole* const kept = work + 19 * h + kSums + (states + 3) / sizeof(Whole);
-	HiddenRows(net, moves, frames, hidden, (int16_t*) (work + 19 * h + kSums), work, (uint8_t*) row - (uint8_t*) kept >= (ptrdiff_t) (frames * 4 * h * (long) sizeof(Whole)) ? kept : NULL, &last);
+	HiddenRows(net, moves, frames, hidden, (Short*) (work + 19 * h + kSums), work, (uint8_t*) row - (uint8_t*) kept >= (ptrdiff_t) (frames * 4 * h * (long) sizeof(Whole)) ? kept : NULL, &last);
 	memset(prefixes->fStep, 0, sizeof(prefixes->fStep));
 	memset(prefixes->fAll, 0, sizeof(Prefix));
 	prefixes->fCount = 1;
@@ -808,7 +805,7 @@ ReadSmall(const WholeNetwork* net, const SmallWords* words, const Whole* moves, 
 			}
 		}
 		// the likeliest, in order; of two alike the first found
-		int16_t order[kBeam];
+		Short order[kBeam];
 		Whole chances[kBeam];
 		held = 0;
 		for (int i = 0; i < search->fCount; i++)

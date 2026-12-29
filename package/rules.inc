@@ -58,7 +58,7 @@ MaybeTh(const List* w, const char* rosettas)
 // or one with a degree sign, which ours cannot write ("°F"; "°f" may be "of")
 enum { kSureScore = 0, kSureGap = 150, kDegree = 0xa1 };
 template<class List> static inline bool
-Sure(const List* w, char** words, const uint16_t* scores, long count)
+Sure(const List* w, char** words, const UShort* scores, long count)
 {
 	if (MaybeTh(w, words[0])) return false;
 	bool degree = false, small = false;
@@ -101,7 +101,7 @@ Settle(WholeWord* ours, long count)
 // A degree sign has C or F after it: a degree and K, say, ==> Rosetta's guess that differs in that letter alone, if it is near; nullptr for none
 enum { kDegreeGap = 150 };
 static inline const char*
-Degrees(char** words, const uint16_t* scores, long count)
+Degrees(char** words, const UShort* scores, long count)
 {
 	const char* first = words[0]; long at = 0;
 	while (first[at] != 0 && (uint8_t) first[at] != kDegree) at++;
@@ -174,7 +174,7 @@ IsHundred(const char* letters, const char* s)	// "loo!" and "100!": an l or I, t
 }
 
 template<class List> static inline const char*
-Number(const List* w, char** words, const uint16_t* scores, long count, char* room)
+Number(const List* w, char** words, const UShort* scores, long count, char* room)
 {
 	if (Temperature(words[0], room)) return room;
 	for (long i = 1; i < count; i++)
@@ -238,7 +238,7 @@ IsWord(const char* s, long least)		// letters and marks alone, and letters enoug
 enum { kDegreeChance = 2 * 65536, kDegreeWordGap = 100 };
 static inline bool	IsDigitAndDegree(const char* s)	{ return s[0] >= '0' && s[0] <= '9' && (uint8_t) s[1] == kDegree && s[2] == 0; }
 template<class List> static inline bool
-IsWordForDegree(const List* w, char** words, const uint16_t* scores, long count, const WholeWord* ours)
+IsWordForDegree(const List* w, char** words, const UShort* scores, long count, const WholeWord* ours)
 {
 	if (!IsDigitAndDegree(words[0]) || ours->fScore < kDegreeChance || !Listed(w, ours->fText)) return false;
 	for (long i = 1; i < count; i++)
@@ -251,7 +251,7 @@ IsWordForDegree(const List* w, char** words, const uint16_t* scores, long count,
 // `nothing`: under this the small reader reads nothing well; the full-size one is surer (newton-re's WordChooser.cpp)
 enum { kRosettaSure = 15, kReadsNothing = -10 * 65536 };
 static inline const char*
-KeepRosettas(char** words, const uint16_t* scores, long count, const WholeWord* ours, int32_t nothing = kReadsNothing)
+KeepRosettas(char** words, const UShort* scores, long count, const WholeWord* ours, int32_t nothing = kReadsNothing)
 {
 	if (scores[0] > kRosettaSure || ours->fScore >= nothing) return nullptr;
 	for (long i = 0; i < count && scores[i] <= scores[0] + 3 * kRosettaSure; i++) if (IsWord(words[i], 3)) return words[i];
