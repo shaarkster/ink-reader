@@ -190,7 +190,7 @@ This is the big test, on a real Newton from 1997. The smaller ink reader was mad
 | The network | 983 KB | 74 KB |
 | Needs decimal arithmetic | yes | no, whole numbers only |
 
-The small version uses the word lists in the Newton's own ROM, so its package is only about 150 KB. Both versions take each movement of the pen as one curve, some 13 a word, instead of some 130 small moves as before the end of December 2026. That is about a seventh of the work. The small one uses about 95 KB of memory while reading. The MessagePad's processor has no hardware for decimal numbers, so doing everything in whole numbers matters.
+The small version uses the word lists in the Newton's own ROM, so its package is only about 150 KB. Both versions take each movement of the pen as one curve, some 13 a word, instead of some 130 small moves as before the end of December 2026. That is about a seventh of the work. The small one uses about 55 KB of memory while it reads a usual word, and gives it back afterwards; the most it can ask for is about 109 KB. The MessagePad's processor has no hardware for decimal numbers, so doing everything in whole numbers matters.
 
 **The first try, on 29 December 2026, went badly.** Words turned into nonsense and the Newton froze. The program used instructions that move 16 bits at a time. The Newton's processor has them, but it seems its memory, designed for an older processor, cannot handle them. Emulators do not imitate that, so every test on the computer had passed. The program now moves only single bytes and whole words, and the tool that builds the package refuses anything else.
 
