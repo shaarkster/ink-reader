@@ -114,7 +114,7 @@ The words are now in the Notepad, in a note called "Ink Reader words".
 
 The note holds, for each word: how it was read, what you meant, when it was written, both readers' guesses and your pen strokes. It also says which kind of Newton it was, and its screen size. Your name is not in it.
 
-**There is no address to send notes to yet.** Until there is, keep the note, or move it to a computer as you would any other.
+When you are happy with it, send the note by email to **[clubitlightfoot@gmail.com](mailto:clubitlightfoot@gmail.com)**, from the Newton if it is set up for email, or from a computer once you have moved the note there. Like any email, it shows your own address to whoever receives it.
 
 Notes are used to find and correct mistakes.
 
