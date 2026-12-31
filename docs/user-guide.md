@@ -65,7 +65,7 @@ This is optional. When two guesses are close, such as "son" and "sun", the ink r
 ## How it works
 
 - Rosetta looks at a word's **shapes**. The ink reader follows the **movements of the pen**, over the whole word at once. They make different mistakes, so one can often correct the other.
-- The ink reader learned from many people's handwriting. Both also look at whether a guess is a real word, using the word lists in the Newton itself.
+- The ink reader learned from many people's handwriting, in [free collections](../package/CREDITS.txt). Both also look at whether a guess is a real word, using the word lists in the Newton itself.
 - When Rosetta is clearly right, the ink reader is not asked, which saves time.
 - Everything happens on the Newton. **Nothing is sent anywhere.**
 

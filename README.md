@@ -74,7 +74,7 @@ down, 1 moved, 2 up. In a program, use `full/InkReader.h` or
 |---|---|
 | `full/`, `small/` | the two readers, each with its test and a command to try it; `full/InkChooser.h` chooses between Rosetta's guesses and the full-size reader's, and `full/InkLetters.h` compares close ones with the writer's own letters |
 | `network/` | the full-size reader's general network, and [what it learned from](network/CREDITS.txt) |
-| `package/` | the package: the join with Rosetta, its script, its builder |
+| `package/` | the package: the join with Rosetta, its script, its builder, and [what its network learned from](package/CREDITS.txt) |
 | `newton/` | a NewtonScript compiler and package writer, in Python; from the [Writing Collector](https://github.com/shaarkster/writing-collector), with `try` added |
 | `tools/` | make the networks and a word list; read the package's log and its notes |
 

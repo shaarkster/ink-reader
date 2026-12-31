@@ -11,6 +11,8 @@ on, and then stays on after a restart.
 `--no-letters` leaves out [My Letters](#my-letters), about 17 KB.
 The package is `InkReader:cmrichmond`, version 1. Delete the one a Newton has
 before you install another of the same version.
+Give [CREDITS.txt](CREDITS.txt) with every copy: the network learned from data
+whose authors must be credited.
 `build.py` lists the other options. The same compiler also builds a small
 program for this computer, which needs its C library.
 
