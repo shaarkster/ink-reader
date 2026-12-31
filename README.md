@@ -35,7 +35,8 @@ goes into it where it can.
 
 A network for the small reader, and any words. The full-size reader's
 network is here (`network/model.bin`): a general one, which has practised no
-one person's hand. The small reader's so far are tuned to one. The small reader uses the word lists in the Newton's own ROM
+one person's hand. Nor has the package's present one, which learned from
+[public collections only](package/CREDITS.txt). The small reader uses the word lists in the Newton's own ROM
 (US 2.1, 717006), which every Newton it is for has. On a computer
 `readsmall` takes that ROM as a file, `rom.bin`, which newton-re's
 `extract_rom.py` makes, or a list of your own, as the full-size reader does; its
