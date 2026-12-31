@@ -222,8 +222,9 @@ what the compiler wrote, since it also makes them out of two single bytes.
 - My Letters changed no word of the last note, the only one written with it. Played
   back on this computer over the words before, it would have mended two and spoiled none.
 
-This is one person's writing, a network that had practised on that hand, and
-notes without a text set beforehand: too little for a general figure.
+This is one person's writing, and notes without a text set beforehand: too little
+for a general figure. The network had not practised on that hand, but some of the
+rules (`rules.inc`, `inside.inc`) were set with that person's saved words.
 
 ## Still missing
 

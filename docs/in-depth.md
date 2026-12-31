@@ -207,7 +207,7 @@ The small version uses the word lists in the Newton's own ROM, so its package is
 
 "reioynitim" became "recognition", and "befwe" became "before". None was seen to be made worse. In many of the words still wrong, part of the ink was missing, probably because of the old screen, or Rosetta had split the word in two.
 
-These figures are only a first impression. They come from one person, on whose handwriting the reader had practised, and wrong capitals are not counted. The words were judged afterwards by what was evidently meant.
+These figures are only a first impression. They come from one person. The network had not practised on that person's handwriting, but some of the rules beside it were set with their saved words. Wrong capitals are not counted. The words were judged afterwards by what was evidently meant.
 
 The details are in [the package's own description](../package/README.md#on-a-real-messagepad-2100).
 
