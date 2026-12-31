@@ -1,0 +1,12 @@
+// The Personal Word List (join.cpp's UseWords): the box in the Prefs that says whether it is read. build.py puts this into app.ns.in, or leaves it
+// out (--no-user-words). The choice is kept (inkReaderWords of the user configuration); off until ticked
+ijWords := {class: 'BinCFunction, code: ijCode, numArgs: 1, offset: @UseWords@};
+ijList := {_proto: @protoCheckBox, text: "Use my Word List (experimental)", viewJustify: 48, viewBounds: {left: 10, top: @WTOP@, right: -26, bottom: @WBOT@},
+  viewSetupFormScript: func() viewValue := GetUserConfig('inkReaderWords),
+  valueChanged: func()
+    begin
+      SetUserConfig('inkReaderWords, viewValue);
+      GetRoot().|InkReader:cmrichmond|:GiveWords();		// (nothing while it is off: Turn does it)
+    end};
+ijListAsk := {_proto: @protoTextButton, viewJustify: 38, viewBounds: {left: -22, top: @WASK@, right: -8, bottom: @WASKB@}, text: "?",
+  buttonClickScript: func() GetRoot():Notify(3, "Use my Word List", brief("Experimental. Words on your Personal Word List count as real words, so names and unusual words are less likely to be changed. You add them yourself: with Printing, the Newton adds none. It needs Read with Rosetta and Ink."))};

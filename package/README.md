@@ -32,9 +32,9 @@ on, and you see nothing. Otherwise it stays off and says why:
 
 **What it does not see:** the Newton's own word lists (it reads with three
 made-up words, so the lists in ROM are checked by their sum alone), the
-comparison with My Letters, cutting joined words, and damage to the parts of
-the network this word does not use (mostly letters it cannot spell). A fault
-that shows only now and then may pass. Whether it catches the fault that
+Personal Word List, the comparison with My Letters, cutting joined words, and
+damage to the parts of the network this word does not use (mostly letters it
+cannot spell). A fault that shows only now and then may pass. Whether it catches the fault that
 garbled words on a real MessagePad 2100 is not proved: that shows only on the
 machine itself.
 
@@ -72,6 +72,36 @@ Each box is saved as it is written, in a soup of its own,
 package is deleted**, so that a new version finds the letters: use **Forget...**
 on the page first to be rid of them.
 
+## The Personal Word List
+
+**Experimental, and off until "Use my Word List" is ticked** on the page (kept as
+`inkReaderWords` in the user configuration, which stays when the package is
+deleted: a later version finds the box as it was). Then a word that is only on
+the Newton's Personal Word List counts as a word, a little under one of the
+built-in lists (-10), both in the ink reader's search and in the choice.
+
+The words are added by hand: with Printing, the only way the ink reader works,
+the Newton adds none itself, whatever "Add new words to Personal Word List"
+says (the ROM's `AddAutoAdd`, 0x001aaee4, gives up while Rosetta reads). Words
+that Cursive added earlier count like any other.
+
+On 707 saved words by the owner, with the unusual ones of them listed, 7 more
+were right and none spoilt; with 20 of Rosetta's misreadings listed as well, 7
+and about 5. So a list with misread words on it does harm. In Einstein three
+words of the owner's, read wrongly before, were right once they were listed.
+
+The list is read where it lies, as Rosetta reads it: nothing is copied, so a
+change counts from the next word. For each word, dictionary 31 is found in the
+ROM's list of dictionaries (`gDictList`) and checked whole (`CheckUserList`);
+missing, empty, over 32 KB or odd in any way, that word is read as without it.
+Its bytes may move when memory is allocated, so their address is taken again
+after every allocation and only offsets are kept. Nothing changes the list
+during a word: the hook runs in the application task, as adding words does, and
+calls no script and nothing that waits.
+
+After a restart there is no list until the Newton loads it, as for Rosetta.
+`build.py --no-user-words` leaves all this out.
+
 ## Where it works
 
 | | |
@@ -87,7 +117,8 @@ changed.
 ## How it works
 
 - The words are Apple's own, read where they lie in the ROM: about 73,800 in
-  three lists. The package holds none of them, and is about 150 KB.
+  three lists. The package holds none of them, and is about 150 KB. The writer's
+  own can be read too ([above](#the-personal-word-list)).
 - Rosetta hands each word's guesses over through one pointer. `Hook`
   (`join.cpp`) goes in there: guesses in, the better order out.
 - `choose.inc` picks the word, from Rosetta's scores, the ink reader's, and

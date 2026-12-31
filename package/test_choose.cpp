@@ -1,5 +1,6 @@
 // choose.inc on this computer: test_choose; no output but "ok" if all is well.
 // test_choose - rom.bin: from the input's lines, Rosetta's guess<TAB>score..., "||", ours<TAB>chance..., the words chosen.
+#define USER_WORDS
 #include "../small/WordLists.h"
 #include <algorithm>
 #include <cmath>
@@ -88,6 +89,13 @@ main(int argc, char** argv)
 	o = word("yqzz", 4); CHECK(Choose(&w, r, s, 2, &o, 1, NotCompared) == r[1]);
 	char degree[] = "\xa1" "F", of[] = "of"; char* f2[] = { degree, of }; const UniChar s2[] = { 134, 296 };
 	CHECK(Sure(&w, f2, s2, 2)); degree[1] = 'f'; CHECK(!Sure(&w, f2, s2, 2));		// (ours has no degree sign)
+
+	// a word of the user's own list only counts as a listed one, a little under (-10); others as before
+	{ const std::vector<uint8_t> list = WordLists::UserList({ { "blorp", 0 }, { "o", 0 } }); SmallWords u = w; u.fLists[kUserList] = list.data();
+	  CHECK(Language(&w, "blorp") == kNoWord && Language(&u, "blorp") == kListed - 1024 && Language(&u, "Blorp.") == kListed - 1024);
+	  CHECK(Language(&u, "blorq") == kNoWord && Language(&u, "o") == Language(&w, "o"));
+	  char a[] = "blorq", b[] = "blorp"; char* g[] = { a, b }; const UniChar c[] = { 200, 210 };
+	  CHECK(Choose(&w, g, c, 2, nullptr, 0, NotCompared) == a && Choose(&u, g, c, 2, nullptr, 0, NotCompared) == b); }
 
 	// a degree sign and its letter
 	char k[] = "\xa1" "K", f[] = "\xa1" "F", c[] = "\xa1" "C.", all[] = "90" "\xa1" "K", other[] = "80" "\xa1" "F", right[] = "90" "\xa1" "C";

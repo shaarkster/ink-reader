@@ -11,14 +11,15 @@
 
 struct WordLists
 {
-	std::vector<uint8_t> fBytes[kWordLists];
+	std::vector<uint8_t> fBytes[kRomLists];
 	SmallWords fWords;
 
 	// `frequent`: a class of 1 to 3 with each word
 	WordLists(const std::map<std::string, int>& listed, const std::map<std::string, int>& more, const std::map<std::string, int>& frequent)
 	{
-		const std::map<std::string, int>* const all[kWordLists] = { &listed, &more, &frequent };
-		for (int i = 0; i < kWordLists; i++)
+		const std::map<std::string, int>* const all[kRomLists] = { &listed, &more, &frequent };
+		fWords.fLists[kUserList] = nullptr;
+		for (int i = 0; i < kRomLists; i++)
 		{
 			fBytes[i] = { 'a', (uint8_t) (i == 2 ? 0x17 : 0x07) };
 			const std::vector<uint8_t> tree = Tree(*all[i], "", i == 2);
@@ -27,6 +28,15 @@ struct WordLists
 		}
 	}
 	WordLists(const WordLists&) = delete;
+
+	// the user's own list (the Newton's dictionary 31): its byte with each word says capitals, not how common
+	static std::vector<uint8_t> UserList(const std::map<std::string, int>& words)
+	{
+		std::vector<uint8_t> out = { 'a', 0x1f };
+		const std::vector<uint8_t> tree = Tree(words, "", true);
+		out.insert(out.end(), tree.begin(), tree.end());
+		return out;
+	}
 
 private:
 	static std::vector<uint8_t> Tree(const std::map<std::string, int>& words, const std::string& so, bool classes)

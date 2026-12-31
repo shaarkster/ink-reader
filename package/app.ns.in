@@ -60,6 +60,7 @@ ijDelete := func()
 ijBase := {@MINE@viewClass: 74, viewFlags: 0, viewBounds: {left: 0, top: 0, right: 0, bottom: 0}, appSymbol: '|InkReader:cmrichmond|, noBackdrop: true,
   on: ijOn, off: ijOff, keep: ijLog, network: ijNet, pagePanel: ijPanel, page: nil, sendSlip: ijSend, sendView: nil, forget: ijDelete,
   kLogName: "InkReader:cmrichmond", kLogWords: 300, logTurn: 0, later: ijLater,
+@WORDSLOTS@
   // the words waiting go to the soup, which keeps the newest kLogWords
   MoveLog: func()
     begin
@@ -122,7 +123,7 @@ ijBase := {@MINE@viewClass: 74, viewFlags: 0, viewBounds: {left: 0, top: 0, righ
         end
       else r := call f with (network);
       Print("join: turn " & (if want then "on " else "off ") & r);
-@GIVE@      return r;
+@GIVE@@TAKE@      return r;
     end,
   // why it was not switched on
   Refused: func(r)

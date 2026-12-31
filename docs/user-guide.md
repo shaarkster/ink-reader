@@ -4,7 +4,7 @@
 
 Ink Reader helps a Newton read handwriting. The Newton's own reader, Rosetta, reads each word as always. A second one, the ink reader, reads it too, and the likelier answer is selected. This guide covers installing it, what to expect, and how to send in the words it got wrong.
 
-**Contents:** [Before you start](#before-you-start) · [Install it](#install-it) · [Switch it on](#switch-it-on) · [How it works](#how-it-works) · [What to expect](#what-to-expect) · [What it cannot do](#what-it-cannot-do) · [Help improve it](#help-improve-it) · [Remove it](#remove-it) · [If something goes wrong](#if-something-goes-wrong)
+**Contents:** [Before you start](#before-you-start) · [Install it](#install-it) · [Switch it on](#switch-it-on) · [Your own words](#your-own-words-experimental) · [How it works](#how-it-works) · [What to expect](#what-to-expect) · [What it cannot do](#what-it-cannot-do) · [Help improve it](#help-improve-it) · [Remove it](#remove-it) · [If something goes wrong](#if-something-goes-wrong)
 
 ## Before you start
 
@@ -31,7 +31,7 @@ The package takes about 150 KB, and usually about 55 KB of memory while it reads
 
 Open **Extras** and tap **Ink Reader**. Its settings open.
 
-<img src="guide/page.png" width="244" alt="The Ink Reader settings: the boxes Read with Rosetta and Ink, Log handwriting and Use my letters to help check words, and the buttons Send words and My Letters">
+<img src="guide/page.png" width="240" alt="The Ink Reader settings: the boxes Read with Rosetta and Ink, Log handwriting, Use my letters to help check words and Use my Word List, and the buttons Send words and My Letters">
 
 The same page is in the Newton's own **Prefs**, in the list under **Ink Reader**.
 
@@ -44,6 +44,7 @@ The same page is in the Newton's own **Prefs**, in the list under **Ink Reader**
 | **Send words...** | Copies misread words into a note ([Help improve it](#help-improve-it)). Beside it is how many words are logged |
 | **Use my letters to help check words** | Compares close guesses with your own letters ([Write your letters](#write-your-letters)). The **?** beside it explains it briefly. An experiment, and off until you tick it |
 | **My Letters...** | The page to write them on. Beside it is how many of the 62 are written |
+| **Use my Word List (experimental)** | Treats the words on your Personal Word List as real words ([Your own words](#your-own-words-experimental)). Off until you tick it |
 
 ## Write your letters
 
@@ -62,10 +63,27 @@ This is optional. When two guesses are close, such as "son" and "sun", the ink r
 - If none are written when you close the page, the box is unticked again.
 - It works only while **Read with Rosetta and Ink** is ticked.
 
+## Your own words (experimental)
+
+Names and unusual words are not on the Newton's built-in lists, so the ink reader may change them into something else. You can put them on the Newton's own **Personal Word List**, and tick **Use my Word List (experimental)** to have them treated as real words.
+
+To add a word:
+
+1. Tap the **keyboard** button at the bottom of the screen.
+2. Tap the **open book** at the bottom left of the keyboard. Your Personal Word List opens.
+3. Tap **New word**, type the word, and tap **Add**.
+
+It counts from the next word you write. In a trial on 707 words by one person, with the unusual ones on the list, 7 more were read correctly and none went wrong.
+
+- **You add the words yourself.** With Printing, which the ink reader needs, the Newton adds none, even if **Add new words to Personal Word List** is ticked in the Prefs. Words it added earlier, with Cursive, are still on the list and count too.
+- **Keep the list tidy.** A misspelt word on it can spoil a word that was right. Take wrong ones off.
+- It is off until you tick it, and works only while **Read with Rosetta and Ink** is ticked.
+- The tick is remembered, even if the package is deleted and installed again.
+
 ## How it works
 
 - Rosetta looks at a word's **shapes**. The ink reader follows the **movements of the pen**, over the whole word at once. They make different mistakes, so one can often correct the other.
-- The ink reader learned from many people's handwriting, in [free collections](../package/CREDITS.txt). Both also look at whether a guess is a real word, using the word lists in the Newton itself.
+- The ink reader learned from many people's handwriting, in [free collections](../package/CREDITS.txt). Both also look at whether a guess is a real word, using the word lists in the Newton itself, and yours if you tick its box.
 - When Rosetta is clearly right, the ink reader is not asked, which saves time.
 - Everything happens on the Newton. **Nothing is sent anywhere.**
 
@@ -83,7 +101,7 @@ There is more in [About the ink reader](about.md).
 - It reads **English** only.
 - It does not learn your handwriting as you write. It can only compare close guesses with [letters you wrote for it](#write-your-letters).
 - Rosetta still decides where a word begins and ends. If it splits a word in two, the ink reader sees two pieces. Two words written close together may be read as one.
-- Numbers, punctuation, capitals that look like their small letters (C and c), and unusual names are still often misread.
+- Numbers, punctuation, capitals that look like their small letters (C and c), and unusual names are still often misread. For names, [your own words](#your-own-words-experimental) can help.
 - Inside a sentence, a word written with a capital by the look of it may be put in small letters ("the Sun" becomes "the sun"). Paris and acronyms keep theirs; a name that is also a word (Mark, May) may lose it. Start a new note or end the sentence with a period, and the capital stays.
 - **It recognizes only the Newton's own password lines**, which show dots. While the cursor is in one, nothing is read or logged. A password you write anywhere else is read like any other word, and is logged if logging is on.
 

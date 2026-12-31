@@ -9,6 +9,7 @@
 //   Before Install changes anything it reads a made-up word (selftest.inc): -7, the answer is not the known one; -8, no memory to try
 //   Seen(n, text), in a trial's build alone (TRIAL) ==> how many words so far; in the 128 bytes of `text` the nth's "Rosetta's<0>", at 40 ours,
 //   at 80 the one chosen, at 120 what became of it (kLeft...) and the strokes with, from bit 16, the sixtieths it took, 32 bits each
+//   UseWords(on), unless built without (USER_WORDS): whether the Personal Word List is read, where it lies, for each word ==> 1, or a refusal
 //   UseLetters(letters) and Stroke(unit, left, top, side, letter), unless built without (LETTERS): the writer's own, to choose by (letters.inc)
 //   LogWords(how, out): for finding out why a word was misread, each word's guesses and strokes are held until the script has put them in its
 //   soup, where tools/thenlog.py finds them. how: 1 begins, 0 ends, 2 ==> the bytes of the oldest one held, 3 hands it over in `out`; ==> 1 (a
@@ -18,6 +19,12 @@
 #include "../small/SmallReader.h"
 typedef uint32_t Word; typedef int32_t Ref; typedef uint8_t Byte; typedef UShort UniChar;
 struct RefHandle { Ref ref; Word stackPos; }; typedef RefHandle* const& RefArg;
+#ifdef USER_WORDS
+// The ROM's list of dictionaries (gDictList, a TDArray of 8 bytes an entry, a Handle to the dictionary first), as InitDictionaries__Fv makes it,
+// and the dictionary's block, as FGetDictionaryData reads it: its id, the Handle of its bytes, where they begin and end
+enum : Word { kDictList = 0x0c10162c, kListEach = 8, kListCount = 0xc, kListData = 0x1c, kEntry = 8, kMostDicts = 256,
+	kDictID = 4, kDictData = 8, kDictStart = 0xc, kDictEnd = 0x10, kUsersID = 31 };
+#endif
 #define HIDDEN extern "C" __attribute__((visibility("hidden")))
 
 // The ROM's: these by their addresses in the US 2.1 ...
@@ -58,6 +65,9 @@ struct Join
 	Word		fInside;		// the view of the last word, by its serial number, if the next one there is inside its sentence
 	WholeNetwork fNetwork;
 	SmallWords	fWords;
+#ifdef USER_WORDS
+	Word		fUseList, fList, fListSize;	// whether wanted; for the word being read, its block's Handle (0: none) and checked size
+#endif
 #ifdef LETTERS
 	Letters		fLetters;
 #endif
@@ -99,6 +109,68 @@ HandOver(Word from, Word to)
 #include "cut.inc"
 #include "inside.inc"
 #include "runtime.inc"
+
+
+/*---- the user's own words ----*/
+
+#ifdef USER_WORDS
+// The list's bytes where they lie now, or nullptr. An allocation may move them: so no address is kept past one (TakeList)
+static const Byte*
+ListBytes(Word handle, Word* size)
+{
+	const Word block = At(handle);
+	if (!Ram(block)) return nullptr;
+	const Word data = At(block + kDictData), n = At(block + kDictEnd) - At(block + kDictStart);
+	if (!Ram(data) || !Ram(At(data)) || n > kMostUserList) return nullptr;
+	*size = n;
+	return (const Byte*) At(data);
+}
+
+// Before every walk that follows an allocation: the checked list's address again (none: nothing to do, as in the self-test)
+static void
+TakeList(Join* j)
+{
+	if (j->fList == 0) return;
+	Word size = 0;
+	const Byte* bytes = ListBytes(j->fList, &size);
+	j->fWords.fLists[kUserList] = size == j->fListSize ? bytes : nullptr;
+}
+
+// Once a word: dictionary 31 found by its id, and checked whole; anything not as expected: no list for this word
+static void
+BeginList(Join* j)
+{
+	j->fList = 0;
+	j->fWords.fLists[kUserList] = nullptr;
+	if (j->fUseList == 0) return;
+	const Word list = At(kDictList);
+	if (!Ram(list) || At(list + kListEach) != kEntry) return;
+	const Word count = At(list + kListCount), data = At(list + kListData);
+	if (count > kMostDicts || !Ram(data) || !Ram(At(data))) return;
+	for (Word i = 0; i < count; i++)
+	{
+		const Word handle = At(At(data) + kEntry * i);
+		if (!Ram(handle) || !Ram(At(handle)) || At(At(handle) + kDictID) != kUsersID) continue;
+		Word size = 0;
+		const Byte* bytes = ListBytes(handle, &size);
+		if (bytes == nullptr || !CheckUserList(bytes, size)) return;
+		j->fList = handle; j->fListSize = size;
+		j->fWords.fLists[kUserList] = bytes;
+		return;
+	}
+}
+
+static void
+EndList(Join* j)		// (between words no address of it is kept)
+{
+	j->fList = 0;
+	j->fWords.fLists[kUserList] = nullptr;
+}
+#else
+static inline void TakeList(Join*) {}
+static inline void BeginList(Join*) {}
+static inline void EndList(Join*) {}
+#endif
 
 
 /*---- reading ----*/
@@ -144,10 +216,12 @@ ReadPoints(Join* join, const WholePoint* points, const long* counts, long stroke
 	if (curves > 0 && (memory = Rom<void*>(kNewPtr, (Word) SmallRoom(&join->fNetwork, curves))) != nullptr)
 	{
 		*what = kNotRead;
+		TakeList(join);
 		n = ReadSmall(&join->fNetwork, &join->fWords, rows, curves, memory, ours, room);
 		Rom<void>(kDisposPtr, memory);
 	}
 	if (rows != nullptr) Rom<void>(kDisposPtr, rows);
+	TakeList(join);			// (the pieces and the choice walk it after this)
 	return n;
 }
 
@@ -328,6 +402,7 @@ Better(Join* join, Word self, char** words, UniChar* scores, Word strokes, Word 
 	if (!sure) cut.fText[0] = 0;
 	Heights heights = { 0, 0 };
 	const long n = *read = ReadStrokes(join, self, strokes, words[0], ours, sure ? nullptr : &cut, &heights, &told->fWhat, sure || after ? nullptr : c);
+	TakeList(join);			// (the room for comparing letters came after the last reading)
 	const Word then = Rom<Word>(kTicks);
 	told->fStrokes += (then - start) << 16;
 	if (sure)		// (but "9\xa1" may be "go")
@@ -400,7 +475,9 @@ Hook(char** words, UniChar* scores, Word strokes, Word count)
 	WholeWord ours[kOurs + 1]; const char* list[kMost]; UniChar with[kMost]; long n = 0; Comparing c; c.fMoves = nullptr;
 	const Word where = Ram(view) ? At(view + kViewId) : 0, parent = Ram(view) ? At(view + kViewParent) : 0;
 	const bool inside = join->fInside != 0 && (join->fInside == where || (Ram(parent) && join->fInside == At(parent + kViewId)));	// (a note's first word makes a paragraph in it)
+	BeginList(join);
 	const Word m = Better(join, self, words, scores, strokes, count, inside, told, ours, &n, list, with, &c);
+	EndList(join);
 	if (c.fMoves != nullptr)
 	{
 		const Word heap = Rom<Word>(kGetHeap);
@@ -475,6 +552,18 @@ Remove(RefArg, RefArg network)
 	Rom<void>(kUnlockRefArg, &network); Rom<void>(kDisposPtr, (void*) j);
 	return MakeInt(1);
 }
+
+#ifdef USER_WORDS
+// Whether the user's words count, from the next word on
+extern "C" Ref
+UseWords(RefArg, RefArg on)
+{
+	Join* j = There();
+	if (j == nullptr) return MakeInt(-10);
+	j->fUseList = on->ref != kNil;
+	return MakeInt(1);
+}
+#endif
 
 #ifdef LETTERS
 // The writer's own letters from now on, as they are kept (letters.inc); none if `letters` is empty ==> the bytes they take ready to compare, or a refusal

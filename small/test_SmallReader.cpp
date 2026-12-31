@@ -15,6 +15,7 @@
 #define TIDY_AT			100000
 #define OpenWhole		OpenWhole2
 #define OpenSmallWords	OpenSmallWords2
+#define CheckUserList		CheckUserList2
 #define NextPlaces		NextPlaces2
 #define Root32			Root322
 #define WholeMoves		WholeMoves2
@@ -25,6 +26,7 @@
 #include "SmallReader.cpp"
 #undef OpenWhole
 #undef OpenSmallWords
+#undef CheckUserList
 #undef NextPlaces
 #undef Root32
 #undef WholeMoves
@@ -162,11 +164,87 @@ Common(const SmallWords& words, const std::string& w)
 	return common;
 }
 
+// every word of a list, as far as `left` steps go (for the sanitizers: nothing outside the list is read)
+static void
+Walk(const SmallWords& w, const uint32_t* from, long count, long depth, long* left)
+{
+	for (int c = 1; c < 256 && depth < 70 && *left > 0; c++)
+	{
+		if (c >= 'A' && c <= 'Z')
+			continue;
+		uint32_t to[kMostPlaces];
+		int common;
+		const long n = NextPlaces(&w, from, count, (char) c, to, &common, false);
+		--*left;
+		if (n > 0)
+			Walk(w, to, n, depth + 1, left);
+	}
+}
+
+static int
+Common(const SmallWords& w, const char* word)		// 0: not a word
+{
+	uint32_t places[2][kMostPlaces];
+	long n = 0;
+	int common = 0;
+	for (long i = 0; word[i] != 0; i++)
+	{
+		n = NextPlaces(&w, i == 0 ? nullptr : places[(i - 1) & 1], n, word[i], places[i & 1], &common, false);
+		if (n == 0 && word[i + 1] != 0)
+			return 0;
+	}
+	return common;
+}
+
+static void
+Try(const Bytes& list)		// a list of just these bytes: refused, or walked
+{
+	if (!CheckUserList(list.data(), list.size()))
+		return;
+	const WordLists none({}, {}, {});
+	SmallWords w = none.fWords;
+	w.fLists[kUserList] = list.data();
+	long left = 2000;
+	Walk(w, nullptr, 0, 0, &left);
+}
+
+static void
+TestUserList(const Bytes& net, const SmallWords& rom)
+{
+	const Bytes list = WordLists::UserList({ { "blorp", 0 }, { "blorpish", 3 }, { "oooo", 3 }, { "zed", 1 } });
+	SmallWords w = rom;
+	EXPECT(CheckUserList(list.data(), list.size()));
+	EXPECT(Common(w, "blorp") == 0 && Common(w, "oooo") == 0);		// no list: as without one
+	w.fLists[kUserList] = list.data();
+	EXPECT(Common(w, "blorp") == 1 && Common(w, "blorpish") == 1 && Common(w, "zed") == 1 && Common(w, "oooo") == 1);
+	EXPECT(Common(w, "blor") == 0 && Common(w, "blorpi") == 0 && Common(w, "ze") == 0 && Common(w, "zedd") == 0);
+	EXPECT(Common(w, "o") == Common(rom, "o"));
+	double score = 0;		// the search takes a word of the list, with no bonus
+	EXPECT(Upright(net, w, 4, &score) == "oooo" && fabs(score) < 0.05);
+	EXPECT(Upright(net, rom, 4, &score) != "oooo" && score < -1);		// (without the list it does not)
+
+	for (size_t n = 0; n < list.size(); n++)
+		Try(Bytes(list.begin(), list.begin() + (long) n));
+	Bytes bad = list;
+	bad[1] = 0x07;
+	EXPECT(!CheckUserList(bad.data(), bad.size()));		// (not the user's kind)
+	bad = list;
+	bad.resize(kMostUserList + 1);
+	EXPECT(!CheckUserList(bad.data(), bad.size()));
+	for (int i = 0; i < 3000; i++)
+	{
+		bad = list;
+		for (int k = rand() % 4; k >= 0; k--)
+			bad[2 + (size_t) rand() % (bad.size() - 2)] = (uint8_t) rand();
+		Try(bad);
+	}
+}
+
 static void
 TestLists()
 {
 	// lists long enough for every way of writing where the next letter is; capitals in some
-	std::map<std::string, int> in[kWordLists], small;
+	std::map<std::string, int> in[kRomLists], small;
 	srand(2);
 	for (int i = 0; i < 100000; i++)
 	{
@@ -177,7 +255,7 @@ TestLists()
 			s += c;
 			w += w.empty() && rand() % 3 == 0 ? (char) (c - 32) : c;
 		}
-		const int list = rand() % kWordLists, common = list == 2 ? 1 + rand() % 3 : 0;
+		const int list = rand() % kRomLists, common = list == 2 ? 1 + rand() % 3 : 0;
 		if (!in[list].emplace(w, common).second)
 			continue;
 		int& most = small[s];
@@ -378,6 +456,7 @@ main(int argc, char** argv)
 	EXPECT(read > 1000);
 	TestCurves();
 	TestLists();
+	TestUserList(net, list);
 	TestFull();
 	TestText();
 

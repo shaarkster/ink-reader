@@ -34,7 +34,7 @@ TestInk(WholePoint* points, long* counts)
 	return strokes;
 }
 
-static inline void		TestWords(SmallWords* words)	{ for (long i = 0; i < kWordLists; i++) words->fLists[i] = kTestList; }
+static inline void		TestWords(SmallWords* words)	{ for (long i = 0; i < kRomLists; i++) words->fLists[i] = kTestList; words->fLists[kUserList] = nullptr; }
 
 // how many guesses, and every one's text and score
 static uint32_t

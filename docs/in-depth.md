@@ -216,7 +216,7 @@ The details are in [the package's own description](../package/README.md#on-a-rea
 - **Other people's writing** has only been tested with collected samples, not by people using it.
 - **Numbers and punctuation** are mostly left to Rosetta.
 - **Capitals** that look like their small letters, such as C and c, are easily confused, because every word is scaled to one height.
-- **Unusual names and words** are harder, because they are not on the word list.
+- **Unusual names and words** are harder, because they are not on the word list. In the package you can have the words on your Personal Word List count too: an experiment, off until you tick it ([user guide](user-guide.md#your-own-words-experimental)). In newton-re the ink reader does not do that yet.
 - **It depends on Rosetta** to find the words. If Rosetta splits a word in two, the ink reader sees two pieces.
 - **It reads English only.**
 

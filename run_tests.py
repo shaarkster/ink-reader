@@ -86,7 +86,8 @@ def main():
         if not shutil.which(linker[0]):
             print('not tried: the package (no %s: --linker)' % linker[0])
             return
-        together((package, 'a Newton'), (package, 'Einstein', '--einstein'), (package, 'a Newton, without letters', '--no-letters'))
+        together((package, 'a Newton'), (package, 'Einstein', '--einstein'), (package, 'a Newton, without letters', '--no-letters'),
+                 (package, 'a Newton, without the word list', '--no-user-words'))
         if not shutil.which(shlex.split(a.qemu)[0]):
             print('not tried: the small reader on a Newton\'s processor (no %s: --qemu)' % shlex.split(a.qemu)[0])
             return

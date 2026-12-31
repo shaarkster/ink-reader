@@ -8,8 +8,23 @@ enum { kOurs = 5, kLanguage = 154, kInk = 256, kNotOurs = 12 * 1024, kNotRosetta
 
 /*---- choosing ----*/
 
+#ifdef USER_WORDS
+static int32_t Built(const SmallWords* w, const char* s, bool small);
 static int32_t
-Language(const SmallWords* w, const char* s, bool small = false)	// how common, a natural logarithm; `small`: only as a word that begins small
+Language(const SmallWords* w, const char* s, bool small = false)	// how common; a word on the user's list alone: as -10
+{
+	SmallWords rom = *w;
+	rom.fLists[kUserList] = nullptr;
+	const int32_t v = Built(&rom, s, small);
+	return v == kNoWord && w->fLists[kUserList] != nullptr && Built(w, s, small) != kNoWord ? kListed - 1024 : v;
+}
+static int32_t
+Built(const SmallWords* w, const char* s, bool small)
+#else
+static int32_t
+Language(const SmallWords* w, const char* s, bool small = false)
+#endif
+// how common, a natural logarithm; `small`: only as a word that begins small
 {
 	long n = Size(s), count = 0;
 	while (n > 0 && IsMark(*s)) s++, n--;

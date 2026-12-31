@@ -10,7 +10,7 @@ struct WholePoint	{ int32_t fX, fY; };				// any unit, the finer the better: a N
 struct WholeWord	{ char fText[72]; int32_t fScore; };	// natural logarithm * 65536, no lower than -32767
 // The words: Apple's own lists where they lie in the ROM (US 2.1, 717006), so none are given away. How common a word is comes with them: 1 for
 // listed, 2 to 4 for the frequent ones.
-enum { kWordLists = 3, kMostPlaces = 8 };
+enum { kRomLists = 3, kUserList = 3, kWordLists = 4, kMostPlaces = 8 };	// (the last list: the user's own words, or null)
 // Two bytes in memory. A Newton's processor has loads and stores of 16 bits, but its memory, made for the ARM 610, takes only bytes and words: such a
 // store that is not in the cache spoils what is there. (Apple's ROM has none; build.py lets none through.)
 #if defined(__ARMEB__)
@@ -32,6 +32,9 @@ struct SmallWords	{ const uint8_t* fLists[kWordLists]; };
 const size_t	kRomNeeded = 0x70c21d;		// how much of the ROM is looked at
 bool	OpenSmallWords(SmallWords* words, const uint8_t* rom);
 						// false: another ROM (every byte of the lists is checked)
+// Whether NextPlaces may walk these bytes as the user's list (the Newton's dictionary 31): no byte read outside them, and every walk ends
+const size_t	kMostUserList = 32768;		// (the Newton's limit of 1,000 words took 9,532)
+bool	CheckUserList(const uint8_t* list, size_t size);
 // The places in the lists after one more letter (small, if it has a size): `to` has room for kMostPlaces; from none: the beginning.
 // ==> how many; *common: how common the word that ends there is, 0 when none does
 long	NextPlaces(const SmallWords* words, const uint32_t* from, long count, char letter, uint32_t* to, int* common, bool asIs = false);

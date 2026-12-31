@@ -14,8 +14,9 @@ Output
     inputs and compiler give the same bytes.
 Invocation
     python3 package/build.py --network small-model.bin
-        [--einstein] [--no-letters] [--clang PROGRAM] [--linker "PROGRAM ARGUMENT"] [-o OUT.pkg]
+        [--einstein] [--no-letters] [--no-user-words] [--clang PROGRAM] [--linker "PROGRAM ARGUMENT"] [-o OUT.pkg]
     --einstein leaves out the instructions the Einstein emulator has not.
+    --no-user-words leaves out the Personal Word List (words.ns.in).
     --no-letters leaves out the writer's own letters (letters.inc, letters.ns.in).
     A trial (--test N): puts itself on, tells every word in the log for N half
     seconds, then removes itself (--end remove), switches itself off (--end
@@ -97,10 +98,10 @@ def test_sum(clang, network):
         return int(run(program, file).split()[0], 16)
 
 
-def machine_code(clang, linker, einstein, expected, trial=False, letters=True):
+def machine_code(clang, linker, einstein, expected, trial=False, letters=True, words=True):
     """==> the code, and the places of ENTRIES in it."""
-    flags = FLAGS + ['-DFOR_EINSTEIN'] * einstein + ['-DTRIAL'] * trial + ['-DLETTERS'] * letters + ['-DTEST_SUM=%#xu' % expected]
-    entries = ENTRIES + ('UseLetters', 'Stroke') * letters + ('Seen',) * trial
+    flags = FLAGS + ['-DFOR_EINSTEIN'] * einstein + ['-DTRIAL'] * trial + ['-DLETTERS'] * letters + ['-DUSER_WORDS'] * words + ['-DTEST_SUM=%#xu' % expected]
+    entries = ENTRIES + ('UseWords',) * words + ('UseLetters', 'Stroke') * letters + ('Seen',) * trial
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         objects = []
@@ -127,10 +128,18 @@ def script(places, build='', test=None, end='stay', space=-1):
             trial = trial.replace(mark, value)
     text = (HERE / 'app.ns.in').read_text(encoding='ascii').replace('@TEST@', trial).replace('@BUILD@', build)
     mine = 'UseLetters' in places
+    words = 'UseWords' in places
+    words_text = (HERE / 'words.ns.in').read_text(encoding='ascii') if words else ''
+    text += words_text
+    slots = '  toList: ijWords, GiveWords: func() begin local f := toList; return call f with (GetUserConfig(\'inkReaderWords)); end,\n'
+    for mark, value in (('@WORDSLOTS@', slots), ('@TAKE@', '      if want and r >= 0 then :GiveWords();\n')):
+        text = text.replace(mark, value if words else '')
+    top = 228 if mine else 182
     text += (HERE / 'letters.ns.in').read_text(encoding='ascii') * mine
     for mark, value in (('@MINE@', '_proto: ijMine, ' * mine), ('@OWN@', ", 'useBox, ijUse, 'writtenView, ijWritten], useBox: nil, writtenView: nil" if mine else ']'),
                         ('@GIVE@', '      if want and r >= 0 then :GiveLetters();\n' * mine), ('@CLOSE@', '      :CloseLetters();\n' * mine),
-                        ('@LINES@', ', ijUse, ijMyLetters, ijWritten, ijAsk' * mine), ('@HIGH@', '228' if mine else '204'), ('@ROOM@', '514')):
+                        ('@LINES@', ', ijUse, ijMyLetters, ijWritten, ijAsk' * mine + ', ijList, ijListAsk' * words),
+                        ('@HIGH@', str(top + 34 if words else 228 if mine else 204)), ('@WTOP@', str(top)), ('@WBOT@', str(top + 16)), ('@WASK@', str(top + 1)), ('@WASKB@', str(top + 15)), ('@ROOM@', '514')):
         text = text.replace(mark, value)
     for name, place in places.items():
         text = text.replace('@%s@' % name, str(place))
@@ -153,6 +162,7 @@ def main():
     ap.add_argument('--network', required=True, type=Path)
     ap.add_argument('--einstein', action='store_true')
     ap.add_argument('--no-letters', action='store_true')
+    ap.add_argument('--no-user-words', action='store_true')
     ap.add_argument('--clang', default=os.environ.get('CLANG', 'clang++'))
     ap.add_argument('--linker', default=os.environ.get('LLD', 'ld.lld'))
     ap.add_argument('--test', type=int)
@@ -168,7 +178,7 @@ def main():
         sys.exit('build.py: not a small network (tools/small_model.py)')
     clang = shlex.split(a.clang)
     expected = test_sum(clang, network)
-    code, places = machine_code(clang, shlex.split(a.linker), a.einstein, expected, a.test is not None, not a.no_letters)
+    code, places = machine_code(clang, shlex.split(a.linker), a.einstein, expected, a.test is not None, not a.no_letters, not a.no_user_words)
     try:
         data = package(code, places, network, test=a.test, end=a.end, space=a.space)
     except ScriptError as e:

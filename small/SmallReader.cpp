@@ -448,7 +448,7 @@ WholeMoves(WholePoint* points, const long* counts, long strokes, Whole* moves, l
 // An "Airus" list: 'a', its kind (the high four bits: bytes with each word), then a tree. A letter: itself; a byte (the high two bits: how the
 // way to the next letter of the same place is written, 0 for none; 0x20 nothing follows; 0x10 a word ends); the rest of that way; the word's bytes;
 // what follows it; the next letter of the same place.
-static const struct { uint32_t fAt, fSize; uint8_t fKind; } kLists[kWordLists] =
+static const struct { uint32_t fAt, fSize; uint8_t fKind; } kLists[kRomLists] =
 	{ { 0x0069943c, 387360, 0x07 }, { 0x006f7d60, 68280, 0x07 }, { 0x0070ac74, 5541, 0x17 } };	// gEnum80sh_words, gEnum80spellcheck_ignore, gEnum81sh_common_freq_fwd
 const uint32_t	kListsSum = 0x2b1de36e;
 
@@ -456,7 +456,8 @@ bool
 OpenSmallWords(SmallWords* words, const uint8_t* rom)
 {
 	uint32_t sum = 0;
-	for (long i = 0; i < kWordLists; i++)
+	words->fLists[kUserList] = nullptr;
+	for (long i = 0; i < kRomLists; i++)
 	{
 		const uint8_t* p = rom + kLists[i].fAt;
 		if ((uint32_t) Long(p) != kLists[i].fSize || p[4] != 'a' || p[5] != kLists[i].fKind)
@@ -468,6 +469,41 @@ OpenSmallWords(SmallWords* words, const uint8_t* rom)
 	return sum == kListsSum;		// (to the byte: the walks look no further)
 }
 
+// Every node NextPlaces could come to is looked at: each link leads forward, so a walk ends; no more nodes than a tree of this size has, so
+// shared ones cannot make the check long; and a stack of 64 is deeper than any word
+bool
+CheckUserList(const uint8_t* list, size_t size)
+{
+	const long kDeepest = 64;
+	if (size < 4 || size > kMostUserList || list[0] != 'a' || list[1] >> 4 != 1)
+		return false;
+	uint32_t waiting[kDeepest];
+	long n = 0, left = (long) size / 2;
+	for (waiting[n++] = 2; n > 0;)
+	{
+		const size_t at = waiting[--n];
+		if (at + 2 > size || --left < 0)
+			return false;
+		const uint32_t flags = list[at + 1], way = flags >> 6;
+		const size_t offsets = way == 2 ? 1 : way == 3 ? 3 : 0;
+		const size_t next = at + 2 + offsets + ((flags & 0x10) != 0);		// (one attribute byte a word)
+		if (next > size || n + 2 > kDeepest)
+			return false;
+		if (way != 0)
+		{
+			size_t on = flags & 15;
+			for (size_t i = 0; i < offsets; i++)
+				on = on << 8 | list[at + 2 + i];
+			if (on >= size)
+				return false;
+			waiting[n++] = (uint32_t) (next + on);
+		}
+		if ((flags & 0x20) == 0)
+			waiting[n++] = (uint32_t) next;
+	}
+	return true;
+}
+
 long
 NextPlaces(const SmallWords* words, const uint32_t* from, long count, char letter, uint32_t* to, int* common, bool asIs)
 {
@@ -477,6 +513,8 @@ NextPlaces(const SmallWords* words, const uint32_t* from, long count, char lette
 	{
 		const uint32_t list = from != NULL ? from[i] >> 30 : (uint32_t) i;
 		const uint8_t* const start = words->fLists[list];
+		if (start == nullptr)
+			continue;
 		const uint8_t* p = start + (from != NULL ? from[i] & 0x3fffffff : 2);
 		const long bytes = start[1] >> 4;
 		for (;;)
@@ -490,7 +528,7 @@ NextPlaces(const SmallWords* words, const uint32_t* from, long count, char lette
 			{
 				if ((flags & 0x10) != 0)
 				{
-					const int c = 1 + (bytes != 0 ? *extra : 0);
+					const int c = 1 + (bytes != 0 && list != kUserList ? *extra : 0);
 					if (c > *common) *common = c;
 				}
 				if ((flags & 0x20) == 0 && n < kMostPlaces)
