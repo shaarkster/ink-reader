@@ -43,8 +43,14 @@ typedef long	(*InkWordsLike)(void* context, const InkGuess* near, long count, In
 // With `distance`, another guess is taken in place of the best when it is that much more like
 // the ink, and has no digit; not where Rosetta has a number, or leaves the word as ink.  With `like` too, the
 // three best words like the guesses are such others, when the two readers' best differ.
+// `ahead`: how sure the choice is - its value less the best other word's, capitals and
+// marks apart; under 0 when the ink took it past a likelier one; kSureAhead when it stands
+// unweighed or there is no other.
+const double	kSureAhead	= 1000;
+
 const char*		ChooseInkGuess(const InkGuess* rosettas, long rosettaCount, const InkGuess* ours, long ourCount,
 							   const char* other, InkWordChance chance, void* context,
-							   InkWordDistance distance = nullptr, InkWordsLike like = nullptr);
+							   InkWordDistance distance = nullptr, InkWordsLike like = nullptr,
+							   double* ahead = nullptr);
 
 #endif	/* __INKCHOOSER_H */

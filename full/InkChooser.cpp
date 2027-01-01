@@ -285,8 +285,10 @@ Choice::MoreLikeTheInk(long best, const InkGuess* const* lists, const long* coun
 
 const char*
 ChooseInkGuess(const InkGuess* rosettas, long rosettaCount, const InkGuess* ours, long ourCount, const char* other,
-			   InkWordChance chance, void* context, InkWordDistance distance, InkWordsLike like)
+			   InkWordChance chance, void* context, InkWordDistance distance, InkWordsLike like, double* ahead)
 {
+	if (ahead != nullptr)
+		*ahead = kSureAhead;
 	Choice c = {};
 	Candidate* const all = c.fAll;
 	const InkGuess* const lists[2] = { rosettas, ours };
@@ -332,5 +334,9 @@ ChooseInkGuess(const InkGuess* rosettas, long rosettaCount, const InkGuess* ours
 	}
 	if (distance != nullptr && best >= 0 && c.fFirst[0] < kLeftAsInk && strpbrk(all[best].fText, "0123456789") == nullptr)
 		chosen = c.MoreLikeTheInk(chosen, lists, counts, chance, distance, like, context);
+	if (ahead != nullptr)
+		for (long i = 0; i < c.fCount; i++)
+			if (i != chosen)
+				*ahead = fmin(*ahead, c.fValues[chosen] - c.fValues[i]);
 	return all[chosen].fText;
 }
